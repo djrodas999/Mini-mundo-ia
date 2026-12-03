@@ -112,7 +112,9 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;border:3px solid va
  <textarea id="persona" rows="7"></textarea>
  <details><summary>Conexión con la IA</summary>
   <label for="preset">Servicio</label>
-  <select id="preset"><option value="">Elegí para autocompletar…</option><option value="https://api.abliteration.ai/v1">abliteration.ai</option><option value="https://openrouter.ai/api/v1">OpenRouter</option><option value="https://api.together.xyz/v1">Together AI</option><option value="https://api.featherless.ai/v1">Featherless</option></select>
+  <select id="preset"><option value="">Elegí para autocompletar…</option><option value="https://api.groq.com/openai/v1">Groq (gratis, rápido)</option><option value="https://openrouter.ai/api/v1">OpenRouter (tiene modelos :free)</option><option value="https://api.abliteration.ai/v1">abliteration.ai</option><option value="https://api.together.xyz/v1">Together AI</option><option value="https://api.featherless.ai/v1">Featherless</option></select>
+  <label for="gratis">Modelos gratis (toca uno y listo)</label>
+  <select id="gratis"><option value="">Elegí un modelo gratis…</option></select>
   <label for="base">URL del servidor</label><input id="base" placeholder="https://.../v1" autocomplete="off">
   <label for="key">API key (queda solo en este celular)</label><input id="key" type="password" placeholder="sk-..." autocomplete="off">
   <label for="model">Modelo</label><input id="model" placeholder="abliterated-model">
@@ -131,7 +133,7 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;border:3px solid va
 {
 const $=id=>document.getElementById(id);
 const T=32,GW=12,GH=12,MIN_GAP=12000;
-const BUILD='v12 · 26/11';
+const BUILD='v14 · 2/12';
 const cv=$('cv'),cx=cv.getContext('2d');
 const OBJ=[
 {id:'cama',n:'Cama',x:1,y:1,w:2,h:3,u:[3,2],acts:['dormir','descansar']},
@@ -158,9 +160,12 @@ const DEF_PERSONA=`Sos Daniel, un pibe argentino que vive solo en un monoambient
 Sos filmmaker, fotógrafo, editor de video y de foto, y community manager. Trabajás creando contenido para una importadora y haciendo clips para un programa de streaming. Estudiás Diseño de Imagen y Sonido en la FADU.
 Sos creativo, tenés ideas todo el tiempo y te gusta armar proyectos propios.
 (Editá este texto: sumá tus gustos, tu humor, tus manías, lo que te preocupa y lo que querés lograr.)`;
-const fresh=()=>({min:8*60,needs:{hambre:70,energia:80,higiene:70,animo:65,social:55},pos:[3,3],mem:[],log:[],heard:[],tok:{in:0,out:0,calls:0,auto:0},items:[],personas:[],furn:{},fst:{},cond:[],plan:[],lastAI:-9999,reason:'low',persona:DEF_PERSONA,key:'',base:'https://api.abliteration.ai/v1',model:'abliterated-model',spd:1});
+const fresh=()=>({min:8*60,needs:{hambre:70,energia:80,higiene:70,animo:65,social:55},pos:[3,3],mem:[],log:[],heard:[],tok:{in:0,out:0,calls:0,auto:0},items:[],personas:[],furn:{},fst:{},cond:[],plan:[],lastAI:-9999,reason:'low',persona:DEF_PERSONA,key:'',base:'https://api.groq.com/openai/v1',model:'llama-3.3-70b-versatile',spd:1});
 let S=fresh();
-try{const s=JSON.parse(localStorage.getItem('minimundo1')||'null');if(s){S=Object.assign(fresh(),s);if(!s.base||/deepseek\.com/.test(s.base)){S.base='https://api.abliteration.ai/v1';if(S.model==='deepseek-chat')S.model='abliterated-model'}}}catch(e){}
+try{const s=JSON.parse(localStorage.getItem('minimundo1')||'null');if(s){S=Object.assign(fresh(),s);
+ // si nunca se configuró una IA (sin key), queda listo para Groq
+ if(!S.key){S.base='https://api.groq.com/openai/v1';S.model='llama-3.3-70b-versatile'}
+ if(!s.base||/deepseek\.com/.test(s.base)){S.base='https://api.groq.com/openai/v1';S.model='llama-3.3-70b-versatile'}}}catch(e){}
 for(const o of OBJ){o.ox=o.x;o.oy=o.y;o.ux=o.u?o.u[0]-o.x:0;o.uy=o.u?o.u[1]-o.y:0}
 const placeFurn=(o,x,y)=>{o.x=x;o.y=y;if(o.u)o.u=[x+o.ux,y+o.uy]};
 for(const o of OBJ){const p=S.furn[o.id];if(p)placeFurn(o,p[0],p[1])}
@@ -1047,7 +1052,22 @@ $('quick').innerHTML='';
 for(const [q,o] of QUICK){const b=document.createElement('button');b.textContent=q;b.addEventListener('click',()=>{log('u','Vos: '+q);applyDirector(JSON.parse(JSON.stringify(o)))});$('quick').append(b)}
 $('key').value=S.key;$('reason').value=S.reason||'low';$('model').value=S.model;$('base').value=S.base;
 $('preset').addEventListener('change',e=>{if(e.target.value)$('base').value=e.target.value});
-const readCfg=()=>{S.key=$('key').value.trim();S.reason=$('reason').value;S.base=$('base').value.trim()||'https://api.abliteration.ai/v1';S.model=$('model').value.trim()||'abliterated-model'};
+const GRATIS=[
+ ['Groq · llama-3.3-70b (recomendado)','https://api.groq.com/openai/v1','llama-3.3-70b-versatile'],
+ ['Groq · gpt-oss-120b','https://api.groq.com/openai/v1','openai/gpt-oss-120b'],
+ ['Groq · qwen3.8-27b','https://api.groq.com/openai/v1','qwen/qwen3.8-27b'],
+ ['Groq · llama-3.1-8b (rapidísimo)','https://api.groq.com/openai/v1','llama-3.1-8b-instant'],
+ ['OpenRouter · gemma-4-31b (:free)','https://openrouter.ai/api/v1','google/gemma-4-31b-it:free'],
+ ['OpenRouter · nemotron-3-super-120b (:free)','https://openrouter.ai/api/v1','nvidia/nemotron-3-super-120b-a12b:free'],
+ ['OpenRouter · inkling (:free)','https://openrouter.ai/api/v1','thinkingmachines/inkling:free'],
+ ['OpenRouter · ling-3.0-flash (:free)','https://openrouter.ai/api/v1','inclusionai/ling-3.0-flash-sante:free']];
+{const g=$('gratis');for(const [lab,b,m] of GRATIS){const o=document.createElement('option');o.value=b+'|'+m;o.textContent=lab;g.append(o)}
+ g.addEventListener('change',e=>{const v=e.target.value;if(!v)return;const [b,m]=v.split('|');$('base').value=b;$('model').value=m;autosave();
+  $('testout').textContent='Puesto: '+m+'. Falta pegar la API key de ese servicio y tocar "Probar conexión".'});}
+const readCfg=()=>{S.key=$('key').value.trim();S.reason=$('reason').value;S.base=$('base').value.trim()||'https://api.groq.com/openai/v1';S.model=$('model').value.trim()||'llama-3.3-70b-versatile'};
+{const g=$('gratis'),pr=$('preset'),gv=S.base+'|'+S.model;
+ if([...g.options].some(o=>o.value===gv))g.value=gv;
+ if([...pr.options].some(o=>o.value===S.base))pr.value=S.base;}
 $('models').addEventListener('click',async()=>{readCfg();const o=$('testout'),L=$('mlist');o.textContent='Buscando modelos…';try{const res=await fetch(S.base.replace(/\/+$/,'')+'/models',{headers:{'Authorization':'Bearer '+S.key}});const j=await res.json();const ids=(j.data||[]).map(m=>m.id);if(!ids.length)throw new Error('no devolvió modelos');L.innerHTML='';for(const id of ids){const op=document.createElement('option');op.value=op.textContent=id;L.append(op)}L.value=ids.includes(S.model)?S.model:ids[0];L.hidden=false;o.textContent=ids.length+' modelos. Elegí uno de la lista y tocá Guardar. Los que dicen flash suelen ser más rápidos.'}catch(e){o.textContent='No pude listar modelos: '+e.message}});
 $('mlist').addEventListener('change',e=>{$('model').value=e.target.value;autosave()});
 $('test').addEventListener('click',async()=>{readCfg();save();const o=$('testout');o.textContent='Probando…';try{const j=await chat([{role:'user',content:'Respondé solo este JSON: {"ok":"hola"}'}],600);const mm=j.choices?.[0]?.message||{};o.textContent='Funciona. Respondió: '+String(mm.content||mm.reasoning_content||'(vacío)').slice(0,120)}catch(e){o.textContent='Falló: '+e.message}});$('persona').value=S.persona;
