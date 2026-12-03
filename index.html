@@ -133,7 +133,7 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;border:3px solid va
 {
 const $=id=>document.getElementById(id);
 const T=32,GW=12,GH=12,MIN_GAP=12000;
-const BUILD='v14 · 2/12';
+const BUILD='v15 · 3/12';
 const cv=$('cv'),cx=cv.getContext('2d');
 const OBJ=[
 {id:'cama',n:'Cama',x:1,y:1,w:2,h:3,u:[3,2],acts:['dormir','descansar']},
@@ -160,12 +160,12 @@ const DEF_PERSONA=`Sos Daniel, un pibe argentino que vive solo en un monoambient
 Sos filmmaker, fotógrafo, editor de video y de foto, y community manager. Trabajás creando contenido para una importadora y haciendo clips para un programa de streaming. Estudiás Diseño de Imagen y Sonido en la FADU.
 Sos creativo, tenés ideas todo el tiempo y te gusta armar proyectos propios.
 (Editá este texto: sumá tus gustos, tu humor, tus manías, lo que te preocupa y lo que querés lograr.)`;
-const fresh=()=>({min:8*60,needs:{hambre:70,energia:80,higiene:70,animo:65,social:55},pos:[3,3],mem:[],log:[],heard:[],tok:{in:0,out:0,calls:0,auto:0},items:[],personas:[],furn:{},fst:{},cond:[],plan:[],lastAI:-9999,reason:'low',persona:DEF_PERSONA,key:'',base:'https://api.groq.com/openai/v1',model:'llama-3.3-70b-versatile',spd:1});
+const fresh=()=>({min:8*60,needs:{hambre:70,energia:80,higiene:70,animo:65,social:55},pos:[3,3],mem:[],log:[],heard:[],tok:{in:0,out:0,calls:0,auto:0},items:[],personas:[],furn:{},fst:{},cond:[],plan:[],lastAI:-9999,reason:'low',persona:DEF_PERSONA,key:'',base:'https://api.groq.com/openai/v1',model:'openai/gpt-oss-120b',spd:1});
 let S=fresh();
 try{const s=JSON.parse(localStorage.getItem('minimundo1')||'null');if(s){S=Object.assign(fresh(),s);
  // si nunca se configuró una IA (sin key), queda listo para Groq
- if(!S.key){S.base='https://api.groq.com/openai/v1';S.model='llama-3.3-70b-versatile'}
- if(!s.base||/deepseek\.com/.test(s.base)){S.base='https://api.groq.com/openai/v1';S.model='llama-3.3-70b-versatile'}}}catch(e){}
+ if(!S.key){S.base='https://api.groq.com/openai/v1';S.model='openai/gpt-oss-120b'}
+ if(!s.base||/deepseek\.com/.test(s.base)){S.base='https://api.groq.com/openai/v1';S.model='openai/gpt-oss-120b'}}}catch(e){}
 for(const o of OBJ){o.ox=o.x;o.oy=o.y;o.ux=o.u?o.u[0]-o.x:0;o.uy=o.u?o.u[1]-o.y:0}
 const placeFurn=(o,x,y)=>{o.x=x;o.y=y;if(o.u)o.u=[x+o.ux,y+o.uy]};
 for(const o of OBJ){const p=S.furn[o.id];if(p)placeFurn(o,p[0],p[1])}
@@ -1053,10 +1053,9 @@ for(const [q,o] of QUICK){const b=document.createElement('button');b.textContent
 $('key').value=S.key;$('reason').value=S.reason||'low';$('model').value=S.model;$('base').value=S.base;
 $('preset').addEventListener('change',e=>{if(e.target.value)$('base').value=e.target.value});
 const GRATIS=[
- ['Groq · llama-3.3-70b (recomendado)','https://api.groq.com/openai/v1','llama-3.3-70b-versatile'],
- ['Groq · gpt-oss-120b','https://api.groq.com/openai/v1','openai/gpt-oss-120b'],
+ ['Groq · gpt-oss-120b (recomendado)','https://api.groq.com/openai/v1','openai/gpt-oss-120b'],
+ ['Groq · gpt-oss-20b (más rápido)','https://api.groq.com/openai/v1','openai/gpt-oss-20b'],
  ['Groq · qwen3.8-27b','https://api.groq.com/openai/v1','qwen/qwen3.8-27b'],
- ['Groq · llama-3.1-8b (rapidísimo)','https://api.groq.com/openai/v1','llama-3.1-8b-instant'],
  ['OpenRouter · gemma-4-31b (:free)','https://openrouter.ai/api/v1','google/gemma-4-31b-it:free'],
  ['OpenRouter · nemotron-3-super-120b (:free)','https://openrouter.ai/api/v1','nvidia/nemotron-3-super-120b-a12b:free'],
  ['OpenRouter · inkling (:free)','https://openrouter.ai/api/v1','thinkingmachines/inkling:free'],
@@ -1064,7 +1063,7 @@ const GRATIS=[
 {const g=$('gratis');for(const [lab,b,m] of GRATIS){const o=document.createElement('option');o.value=b+'|'+m;o.textContent=lab;g.append(o)}
  g.addEventListener('change',e=>{const v=e.target.value;if(!v)return;const [b,m]=v.split('|');$('base').value=b;$('model').value=m;autosave();
   $('testout').textContent='Puesto: '+m+'. Falta pegar la API key de ese servicio y tocar "Probar conexión".'});}
-const readCfg=()=>{S.key=$('key').value.trim();S.reason=$('reason').value;S.base=$('base').value.trim()||'https://api.groq.com/openai/v1';S.model=$('model').value.trim()||'llama-3.3-70b-versatile'};
+const readCfg=()=>{S.key=$('key').value.trim();S.reason=$('reason').value;S.base=$('base').value.trim()||'https://api.groq.com/openai/v1';S.model=$('model').value.trim()||'openai/gpt-oss-120b'};
 {const g=$('gratis'),pr=$('preset'),gv=S.base+'|'+S.model;
  if([...g.options].some(o=>o.value===gv))g.value=gv;
  if([...pr.options].some(o=>o.value===S.base))pr.value=S.base;}
