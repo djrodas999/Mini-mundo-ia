@@ -133,7 +133,7 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;border:3px solid va
 {
 const $=id=>document.getElementById(id);
 const T=32,GW=12,GH=12,MIN_GAP=12000;
-const BUILD='v18 · 19/12';
+const BUILD='v19 · 19/12';
 const cv=$('cv'),cx=cv.getContext('2d');
 const OBJ=[
 {id:'cama',n:'Cama',x:1,y:1,w:2,h:3,u:[3,2],acts:['dormir','descansar']},
@@ -521,9 +521,7 @@ async function chat(messages,max){
 
 function parseOut(txt){
  const clean=String(txt).replace(/<think>[\s\S]*?<\/think>/gi,'').replace(/^[\s\S]*<\/think>/i,'').replace(/```json|```/g,'').trim();
- try{return JSON.parse(clean)}catch(e){}
- const m=clean.match(/\{[\s\S]*\}/);
- if(m){try{return JSON.parse(m[0])}catch(e){}}
+ const o=parseJSON(txt);if(o)return o;
  log('s','Respuesta sin formato: '+(clean.slice(0,160)||'(vacía, quizás se quedó sin tokens razonando)'));return{pensamiento:clean.slice(0,300)||'Me quedé en blanco.',actividad:'descansar',duracion:10}}
 
 function demoBrain(){
@@ -593,16 +591,44 @@ async function runDirector(text,force){
  log('u','Vos: '+text);
  if(!S.key){applyDirector({nivel:'claro',resumen:'Sin IA: lo tomé como un evento.',evento:text});return}
  dirBusy=true;$('send').disabled=true;dirShow('w','El Director está interpretando…');
- try{const j=await chat([{role:'system',content:DIR_SYS()},{role:'user',content:worldBrief()+'\n\nIntervención del creador: "'+text+'"'+(force?'\nYa está decidido: aplicalo, no preguntes.':'')}],2000);
-  S.tok.in+=j.usage?.prompt_tokens||0;S.tok.out+=j.usage?.completion_tokens||0;S.tok.dir=(S.tok.dir||0)+1;
-  const m=j.choices?.[0]?.message||{},o=parseJSON(m.content||m.reasoning_content||'');
-  if(!o)throw new Error('respuesta sin formato');
+ try{const pedido=worldBrief()+'\n\nIntervención del creador: "'+text+'"'+(force?'\nYa está decidido: aplicalo, no preguntes.':'');
+  let o=null,falla='';
+  // si no se puede leer, un solo reintento con más espacio
+  for(const max of [2000,4000]){
+   if(falla){log('s','Director: '+falla+'. Reintento una vez.');dirShow('w','No se entendió la respuesta, el Director reintenta…')}
+   const j=await chat([{role:'system',content:DIR_SYS()},{role:'user',content:pedido+(falla?'\nRespondé directo con el JSON, breve, sin explicar nada.':'')}],max);
+   S.tok.in+=j.usage?.prompt_tokens||0;S.tok.out+=j.usage?.completion_tokens||0;S.tok.dir=(S.tok.dir||0)+1;
+   if(j.error)throw new Error(String(j.error.message||j.error).slice(0,160));
+   const c=j.choices?.[0]||{},m=c.message||{},tx=String(m.content||'');
+   o=parseJSON(tx,dirSirve)||parseJSON(m.reasoning_content||m.reasoning||'',dirSirve);
+   if(o)break;
+   falla=c.finish_reason==='length'?'la respuesta se cortó por falta de espacio':tx.trim()?'respuesta que no se pudo leer ('+tx.replace(/\s+/g,' ').slice(0,140)+')':'respuesta vacía'}
+  if(!o)throw new Error(falla);
   if(o.nivel==='preguntar'&&!force&&Array.isArray(o.opciones)&&o.opciones.filter(Boolean).length>=2){askUser(o);return}
   applyDirector(guardDirector(text,o))}
  catch(e){dirShow('w','El Director no pudo interpretarlo ('+e.message+'). Probá de nuevo o escribilo distinto.');log('s','Director: error, '+e.message)}
  finally{dirBusy=false;$('send').disabled=false}}
-function parseJSON(txt){const c=String(txt).replace(/<think>[\s\S]*?<\/think>/gi,'').replace(/^[\s\S]*<\/think>/i,'').replace(/```json|```/g,'').trim();
- try{return JSON.parse(c)}catch(e){}const m=c.match(/\{[\s\S]*\}/);if(m){try{return JSON.parse(m[0])}catch(e){}}return null}
+// lee el JSON aunque venga con texto alrededor, comas de más, saltos de línea o números con "+"
+function arreglarJSON(s){let r='',str=false,esc=false;
+ for(let i=0;i<s.length;i++){const ch=s[i];
+  if(str){if(esc)esc=false;else if(ch==='\\')esc=true;else if(ch==='"')str=false;
+   r+=ch==='\n'?'\\n':ch==='\r'?'':ch==='\t'?'\\t':ch;continue}
+  if(ch==='"'){str=true;r+=ch;continue}
+  if(ch===','&&/^\s*[}\]]/.test(s.slice(i+1)))continue;
+  if(ch==='+'&&/\d/.test(s[i+1]||''))continue;
+  r+=ch}
+ return r}
+function parseJSON(txt,sirve){
+ const c=String(txt||'').replace(/<think>[\s\S]*?<\/think>/gi,'').replace(/^[\s\S]*<\/think>/i,'').replace(/<think>[\s\S]*$/i,'').replace(/```json|```/g,'').trim();
+ const L=[];let d=0,ini=0,str=false,esc=false;
+ for(let i=0;i<c.length;i++){const ch=c[i];
+  if(str){if(esc)esc=false;else if(ch==='\\')esc=true;else if(ch==='"')str=false;continue}
+  if(ch==='"'&&d)str=true;else if(ch==='{'){if(!d++)ini=i}else if(ch==='}'&&d&&!--d)L.push(c.slice(ini,i+1))}
+ for(const s of L.reverse())for(const t of [s,arreglarJSON(s)]){try{const o=JSON.parse(t);if(!sirve||sirve(o))return o}catch(e){}}
+ return null}
+const lleno=v=>v&&typeof v==='object'?Object.values(v).some(lleno):!!v;
+const DIR_CAMPOS=['objetos','borrar','mensaje','voz','evento','muerte','efecto','situacion','terminar','cambios_objetos','persona','hacer','accion','opciones'];
+const dirSirve=o=>DIR_CAMPOS.some(k=>lleno(o[k]));
 function askUser(o){const q=el('div');q.append(el('b','El Director pregunta: '),el('span',String(o.pregunta||'¿Cómo lo interpreto?')));
  const row=el('div',null,'row');
  for(const op of o.opciones.filter(Boolean).slice(0,3)){const b=el('button',String(op).slice(0,120));b.addEventListener('click',()=>runDirector(String(op),true));row.append(b)}
