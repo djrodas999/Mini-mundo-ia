@@ -133,7 +133,7 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;border:3px solid va
 {
 const $=id=>document.getElementById(id);
 const T=32,GW=12,GH=12,MIN_GAP=12000;
-const BUILD='v17 · 3/12';
+const BUILD='v18 · 19/12';
 const cv=$('cv'),cx=cv.getContext('2d');
 const OBJ=[
 {id:'cama',n:'Cama',x:1,y:1,w:2,h:3,u:[3,2],acts:['dormir','descansar']},
@@ -224,6 +224,8 @@ function bfs(a,b){const k=(x,y)=>y*GW+x,s=k(a[0],a[1]),prev=new Map([[s,null]]),
  return []}
 
 const norm=x=>String(x||'').toLowerCase().trim();
+// la IA a veces manda {…} y a veces [{…}]: acá siempre queda una lista
+const lista=v=>(Array.isArray(v)?v:[v]).filter(x=>x&&typeof x==='object');
 function findItem(n,where){n=norm(n);if(!n)return null;const L=S.items.filter(i=>!where||(where==='inv'?i.where==='inv':i.where!=='inv'));return L.find(i=>norm(i.n)===n)||L.find(i=>norm(i.n).includes(n)||n.includes(norm(i.n)))}
 function freeNeighbor(p){if(!p)return tile();if(!blocked(p[0],p[1]))return p;for(const [dx,dy] of [[0,1],[1,0],[-1,0],[0,-1]])if(!blocked(p[0]+dx,p[1]+dy))return[p[0]+dx,p[1]+dy];return tile()}
 function itemLoc(i){if(i.on){const o=OBJ.find(o=>o.id===i.on);if(o)return o.u||null}return[i.x,i.y]}
@@ -328,7 +330,7 @@ function startCond(c,notes){const t=norm(c.tipo).replace(/\s+/g,'_');if(!COND[t]
  R.slowUntil=performance.now()+15000;return cd}
 function endCond(cd,notes){S.cond=S.cond.filter(x=>x!==cd);if(cd.t==='incendio'){for(const o of OBJ)if(S.fst[o.id])delete S.fst[o.id].fire;for(const i of S.items)delete i.fire}
  const L=uniq(cd.later);notes.push('Terminó: '+COND[cd.t].n.toLowerCase()+'.'+(L.length?' Mirás alrededor: '+L.slice(0,6).join('; ')+'.':''))}
-function interrupt(){stopDanielSlides();R.act=null;S.plan=[];if(R.path.length)R.path=[R.path[0]];R.pending=true}
+function interrupt(){R.orden=[];if(R.receta){S.plan=[];R.pending=true;return}stopDanielSlides();R.act=null;S.plan=[];if(R.path.length)R.path=[R.path[0]];R.pending=true}
 function condTick(){const notes=[];
  for(const cd of S.cond.slice()){
   if(cd.t==='temblor'){quake(cd.k*.4,cd.later)}
@@ -378,6 +380,7 @@ function step(dt){
  if(R.mira){if(performance.now()<R.mira.t){if(!R.path.length)turnTo(R.mira.x,R.mira.y)}else R.mira=null}
  if(!R.freeze&&!dirBusy&&!(R.think&&(S.heard.length||S.cond.length))){const sp=(S.cond.length||performance.now()<R.slowUntil)?Math.min(S.spd,1):S.spd;R.acc+=dt*sp;while(R.acc>=1){R.acc-=1;tickMinute()}}
  const idle=!R.path.length&&!R.think&&!R.hit&&!R.receta&&!(R.act&&R.act.slide);
+ if(idle&&!R.act&&R.orden&&R.orden.length){R.sent=0;apply(R.orden.shift(),'dir');R.pending=false;return}
  if(idle&&(R.pending||(!R.act&&(S.plan.length||autopilot()||performance.now()-R.last>MIN_GAP)))){R.pending=false;decide()}
  if(R.bubT&&performance.now()>R.bubT){$('bub').style.display='none';R.bubT=0}}
 
@@ -396,7 +399,9 @@ async function decide(){
  let r;R.sent=S.heard.length;R.freeze=R.sent>0||S.cond.length>0;
  try{r=S.key?await askLLM():demoBrain();S.lastAI=S.min}
  catch(e){log('s','Error de la API: '+e.message+'. Reintento en 30 s.');R.last=performance.now()+22000;R.think=false;R.freeze=false;renderTop();return}
- R.think=false;R.freeze=false;S.plan=[];apply(r||{});
+ R.think=false;R.freeze=false;
+ if(R.receta||(R.orden&&R.orden.length)){R.sent=0;if(S.heard.length)R.pending=true;renderTop();return}
+ S.plan=[];apply(r||{});
  const pl=(Array.isArray(r&&r.plan)?r.plan:[]).filter(p=>p&&typeof p==='object'&&(p.actividad||p.accion_libre)).slice(0,4).map(p=>({actividad:p.actividad,objeto:p.objeto,duracion:p.duracion,accion_libre:p.accion_libre}));
  const seen={};S.plan=pl.filter(p=>{const k=norm(p.actividad)+'|'+norm(p.objeto||'');seen[k]=(seen[k]||0)+1;return seen[k]<=2});save();renderTop()}
 
@@ -569,6 +574,7 @@ function dirShow(kind,html){clearTimeout(R.dirT);const d=$('dir');d.hidden=false
  if(typeof html==='string'){d.textContent=html;return}d.append(...html)}
 function el(tag,txt,cls){const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e}
 function guardDirector(text,o){
+ if(o.cambios_objetos)o.cambios_objetos=lista(o.cambios_objetos);
  const t=norm(text);
  if(!Array.isArray(o.cambios_objetos)||!o.cambios_objetos.length)return o;
  const pide=/dan[il]|daniel|que lo (haga|mueva|corra|empuje)|él lo/.test(t);
@@ -620,32 +626,36 @@ function revivir(txt){
 function applyDirector(o){
  const rec={created:[],removed:[],heard:[],efecto:{},resumen:String(o.resumen||'Hecho').slice(0,200),snap:{fst:JSON.parse(JSON.stringify(S.fst)),cond:JSON.parse(JSON.stringify(S.cond)),furn:JSON.parse(JSON.stringify(S.furn)),items:S.items.map(i=>({id:i.id,rot:i.rot,dmg:i.dmg,wet:i.wet,fire:i.fire,off:i.off,on:i.on,x:i.x,y:i.y,where:i.where}))}},notes=[];
  for(const n of (Array.isArray(o.borrar)?o.borrar:[])){const i=findItem(n);if(i){S.items=S.items.filter(z=>z!==i);rec.removed.push(JSON.parse(JSON.stringify(i)));log('s','Desaparece: '+i.n)}}
- for(const c of (Array.isArray(o.objetos)?o.objetos.slice(0,5):[])){if(!c||typeof c!=='object')continue;const it=createItem(Object.assign({},c,{noDraw:false}));if(it){rec.created.push(it.id);
+ for(const c of lista(o.objetos).slice(0,5)){const it=createItem(Object.assign({},c,{noDraw:false}));if(it){rec.created.push(it.id);
   if(c.lo_nota!==false)notes.push(it.where==='inv'?`Te das cuenta de que tenés encima: ${it.n}${it.d?' ('+it.d+')':''}.`:`Notás algo nuevo: ${it.n}${it.d?' ('+it.d+')':''}, ${placeName(it)}.`)}}
- if(o.persona&&(o.persona.nombre||o.persona.lugar)){const ya=personasVivas().some(x=>norm(x.nombre)===norm(o.persona.nombre||'La mujer'));const pp=traerPersona(o.persona.nombre,o.persona.lugar);if(pp&&!ya)notes.push('Entra '+pp.nombre+' al cuarto y se queda ahí, mirando.')}
- const msg=o.mensaje&&typeof o.mensaje==='object'?o.mensaje:null;
- if(msg&&String(msg.texto||'').trim()){const de=String(msg.de||'').trim().slice(0,40)||'un número desconocido',tx=String(msg.texto).trim().slice(0,300);
+ for(const q of lista(o.persona).slice(0,3)){if(!q.nombre&&!q.lugar)continue;const ya=personasVivas().some(x=>norm(x.nombre)===norm(q.nombre||'La mujer'));const pp=traerPersona(q.nombre,q.lugar);if(pp&&!ya)notes.push('Entra '+pp.nombre+' al cuarto y se queda ahí, mirando.')}
+ for(const msg of lista(o.mensaje).slice(0,3)){if(!String(msg.texto||'').trim())continue;const de=String(msg.de||'').trim().slice(0,40)||'un número desconocido',tx=String(msg.texto).trim().slice(0,300);
   notes.push(`Te llega un mensaje al celular de ${de}: "${tx}"`);log('m',de+': '+tx);bubble(tx,'msg',de);
   const cel=findItem('celular');if(cel&&cel.where!=='inv'){const l=itemLoc(cel);if(l)faceAt(l[0],l[1],8000)}else R.dir='d'}
  if(String(o.voz||'').trim())notes.push(`Escuchás una voz en tu cabeza que dice: "${String(o.voz).trim().slice(0,300)}"`);
  if(String(o.evento||'').trim())notes.push(`Pasa algo: ${String(o.evento).trim().slice(0,300)}`);
  const phys=[];
  for(const t of (Array.isArray(o.terminar)?o.terminar:[])){const cd=S.cond.find(c=>c.t===norm(t).replace(/\s+/g,'_'));if(cd)endCond(cd,phys)}
- if(o.situacion&&typeof o.situacion==='object'&&o.situacion.tipo){const t=norm(o.situacion.tipo).replace(/\s+/g,'_');if(COND[t]){const had=hasCond(t);startCond(o.situacion,phys);if(!had&&!String(o.evento||'').trim())notes.push('Pasa algo: '+COND[t].n.toLowerCase()+'.')}}
+ for(const si of lista(o.situacion).slice(0,3)){if(!si.tipo)continue;const t=norm(si.tipo).replace(/\s+/g,'_');if(COND[t]){const had=hasCond(t);startCond(si,phys);if(!had&&!String(o.evento||'').trim())notes.push('Pasa algo: '+COND[t].n.toLowerCase()+'.')}}
  let miraTg=null;
- for(const c of (Array.isArray(o.cambios_objetos)?o.cambios_objetos.slice(0,6):[])){if(!c||!c.objeto)continue;const tg=findTarget(c.objeto);if(tg&&tg.f&&c.junto_a){const nt=findTarget(c.junto_a);tg.near=nt&&nt.f?nt.f.id:null}if(tg){const n=setState(tg,c.estado);if(n){phys.push(n+' quedó '+String(c.estado).replace(/_/g,' '));if(!miraTg)miraTg=tg;
+ for(const c of lista(o.cambios_objetos).slice(0,6)){if(!c.objeto)continue;const tg=findTarget(c.objeto);if(tg&&tg.f&&c.junto_a){const nt=findTarget(c.junto_a);tg.near=nt&&nt.f?nt.f.id:null}if(tg){const n=setState(tg,c.estado);if(n){phys.push(n+' quedó '+String(c.estado).replace(/_/g,' '));if(!miraTg)miraTg=tg;
    const est=norm(c.estado);if(est==='roto'||est==='dañado'){const px=tg.f?(tg.f.x+tg.f.w/2)*T+Math.round(tg.f.vx||0):(tg.i.x*T+16),py=tg.f?(tg.f.y+tg.f.h/2)*T+Math.round(tg.f.vy||0):(tg.i.y*T+16);spawnParts(px,py,est==='roto'?12:6,'#8b5a33');R.hitShake=performance.now()+150}}}}
  if(miraTg){if(miraTg.f)faceObj(miraTg.f.id,7000);else faceAt(miraTg.i.x,miraTg.i.y,7000)}
  if(phys.length)notes.push('Ves que: '+uniq(phys).slice(0,6).join('; ')+'.');
  if(o.efecto&&typeof o.efecto==='object')for(const k in o.efecto)if(k in S.needs){const v=Math.max(-30,Math.min(30,Number(o.efecto[k])||0));if(v){S.needs[k]=Math.max(0,Math.min(100,S.needs[k]+v));rec.efecto[k]=v}}
  if(String(o.muerte||'').trim())morir(String(o.muerte).trim());
- if(o.accion&&o.accion.gesto)nuevaAccion(o.accion);
- if(o.hacer&&o.hacer.actividad)apply({actividad:o.hacer.actividad,objeto:o.hacer.objeto,duracion:o.hacer.duracion||30,accion_libre:o.hacer.accion_libre},'dir');
  if(notes.length){const add=notes.filter(n=>!S.heard.includes(n));if(add.length){S.heard.push(...add);rec.heard=add.slice();interrupt()}else rec.heard=[]}
+ // las órdenes van después de los avisos, así un aviso no las cancela
+ if(!S.dead){
+  for(const a of lista(o.accion).filter(a=>a.gesto).slice(0,3))nuevaAccion(a);
+  const hac=lista(o.hacer).filter(x=>x.actividad).slice(0,3);
+  if(hac.length){
+   R.orden=hac.map(x=>({actividad:x.actividad,objeto:x.objeto,duracion:x.duracion||30,accion_libre:x.accion_libre||(FX[norm(x.actividad).replace(/\s+/g,'_')]?'':String(x.actividad).replace(/_/g,' '))}));
+   S.plan=[];if(!R.receta){stopDanielSlides();R.act=null;R.path=R.path.slice(0,1)}}}
  R.slowUntil=performance.now()+12000;
  lastDir=rec;log('s','Director: '+rec.resumen);save();renderItems();renderTop();
  const t=el('div');t.append(el('b','Hecho: '),el('span',rec.resumen));const u=el('button','Deshacer');u.addEventListener('click',undoDirector);dirShow('ok',[t,u]);R.dirT=setTimeout(()=>{if(lastDir===rec)$('dir').hidden=true},10000)}
-function undoDirector(){const rec=lastDir;if(!rec)return;lastDir=null;
+function undoDirector(){const rec=lastDir;if(!rec)return;lastDir=null;R.orden=[];
  if(S.dead){delete S.dead;const dd=$('dead');if(dd){dd.hidden=true;dd.classList.remove('on')}setPause(false)}
  S.items=S.items.filter(i=>!rec.created.includes(i.id));
  for(const i of rec.removed)if(!S.items.some(z=>z.id===i.id))S.items.push(i);
@@ -847,10 +857,10 @@ function nuevaAccion(a){
  if(R.receta||R.hit||S.dead){
   if(R.receta&&!S.dead&&a&&a.gesto){R.cola=R.cola||[];if(R.cola.length<2){R.cola.push(a);log('s','Anotado para después: '+a.gesto+(a.blanco?' a '+a.blanco:''))}}
   return null}
- const g=GESTOS[norm(a.gesto)];if(!g)return null;
+ const g=GESTOS[norm(a.gesto)];if(!g){log('s','No sabe hacer eso: '+a.gesto);return null}
  let tg=null,o=null;
  if(g.yo)tg='yo';
- else{tg=findTarget(a.blanco);o=tg&&(tg.f||tg.i||tg.p);if(!o)return null}
+ else{tg=findTarget(a.blanco);o=tg&&(tg.f||tg.i||tg.p);if(!o){log('s','No se pudo '+a.gesto+': no encuentra '+(a.blanco||'a qué'));return null}}
  let tool=null;
  if(g.arma){
   const want=norm(a.arma||'');
@@ -899,7 +909,7 @@ function finishAccion(){
  S.needs.animo=Math.min(100,S.needs.animo+(g.sexo?14:3));
  log('a',(g.sexo?'Se acostó con ':(g.yo?'Terminó de ':'')+label(a.nombre).toLowerCase()+' ')+(a.o?(a.o.n||a.o.nombre):'')+(m1?' → '+m1+' quedó '+g.marca:'')+(m2?' y '+g.extra:'')+(a.tg&&a.tg.p&&g.arma?' ('+a.tg.p.nombre+' se asusta)':''));
  R.act=null;save();renderItems();renderTop();
- if(R.cola&&R.cola.length){const sig=R.cola.shift();setTimeout(()=>nuevaAccion(sig),250)}}
+ while(R.cola&&R.cola.length&&!nuevaAccion(R.cola.shift()));}
 function guyOffset(){
  const a=R.act,here=!R.path.length,pose=a&&!a.slide&&here?a.pose||'normal':'normal',bed=OBJ.find(o=>o.id==='cama');
  let tx=R.x*T+6,ty=R.y*T-4;
@@ -1096,7 +1106,7 @@ let armed=0;
 function resetWorld(){
  const k=S.key,p=S.persona,m=S.model,u=S.base;S=fresh();for(const o of OBJ)placeFurn(o,o.ox,o.oy);sprCache.clear();renderItems();
  S.key=k;S.persona=p;S.model=m;S.base=u;
- Object.assign(R,{x:3,y:3,path:[],act:null,think:false,pending:false,freeze:false,run:false,emo:'tranquilo',hit:null,parts:[],mira:null,gvx:null,gvEx:false});
+ Object.assign(R,{x:3,y:3,path:[],act:null,think:false,pending:false,freeze:false,run:false,emo:'tranquilo',hit:null,receta:null,cola:[],orden:[],parts:[],mira:null,gvx:null,gvEx:false});
  const dd=$('dead');if(dd){dd.hidden=true;dd.classList.remove('on')}
  setPause(false);save();renderLog();renderTop()}
 $('reset').addEventListener('click',e=>{if(Date.now()-armed>4000){armed=Date.now();e.target.textContent='Tocá de nuevo para borrar todo';return}
