@@ -140,7 +140,7 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;border:3px solid va
 const $=id=>document.getElementById(id);
 // 1 píxel = 1 cm. Un casillero mide 60 x 60 cm; la pared, 250 cm de alto (125 px). OY lleva la fila de casilleros al dibujo.
 const T=60,GW=12,GH=12,MIN_GAP=12000,PARED=125,OY=PARED-T,VW=GW*T,VH=GH*T+OY;
-const BUILD='v25 · 19/12';
+const BUILD='v26 · 19/12';
 // cv es el cuarto entero, dibujado aparte; pan es lo que se ve por la cámara
 const mundo=document.createElement('canvas');mundo.width=VW;mundo.height=VH;
 const cv=mundo,cx=cv.getContext('2d'),pan=$('cv'),px=pan.getContext('2d');
@@ -361,15 +361,23 @@ ventilador:{s:1,t:[46,80,18],cm:[46,120,40],d:'o:d 8 66 30 14|o:c 8 64 30 13|c 2
 barril:{s:2,t:[60,95,50],cm:[60,90,60],d:'o:d 0 45 60 50|c 1 25 58 45|o:c 1 44 58 48|'+rep(6,k=>'d '+(9+k*9)+' 42 1 46')+'|g 0 44 60 4|g 2 74 56 4|o:d 0 0 60 50|o:l 3 3 54 44|o:c 6 5 48 40|d 20 8 1 34|d 30 6 1 38|d 40 8 1 34'},
 escalera:{s:1,t:[50,100,24],cm:[50,170,40],d:rep(5,k=>'d '+(9-k)+' '+(14+k*17)+' '+(32+k*2)+' 2')+'|'+rep(5,k=>'l '+(8-k)+' '+(10+k*17)+' '+(34+k*2)+' 5')+'|'+diag('c',8,2,1,97,5)+'|'+diag('c',38,2,45,97,5)+'|c 8 0 35 5|l 8 0 35 1'},
 arcade:{s:2,t:[70,150,62],cm:[70,180,80],d:'d 0 0 70 22|c 0 2 70 18|c 0 22 70 128|y 5 24 60 13|r 8 27 54 7|w 14 29 42 3|d 5 40 60 36|k 7 42 56 32|u 10 45 50 26|y 18 50 6 5|r 32 48 6 5|n 46 52 6 5|w 33 64 5 4|d 0 78 70 20|l 0 78 70 1|k 14 84 4 7|o:r 11 79 10 8|o:y 34 84 8 7|o:n 45 81 8 7|o:u 55 85 8 7|c 4 100 62 46|d 22 112 26 22|k 25 115 8 5|k 37 115 8 5|d 0 100 3 48|d 67 100 3 48|k 2 147 66 3'}});
-LIBS.silla.s=1;
-const LIBC={"machete":"#9aa3ab","pistola":"#3a3a3a","cuchillo":"#7a4a2a","libro":"#8b2e2e","papel":"#3b6fb6","sobre":"#efe6d2","foto":"#3f8f4f","celular":"#2a2a2a","notebook":"#9aa0a6","radio":"#b5523b","caja":"#c08a4a","bolsa":"#d9c59a","mochila":"#3b6fb6","llave":"#d4a84a","dinero":"#4f9a5a","botella":"#3f8f4f","vaso":"#5ac8fa","taza":"#e8e2d4","plato":"#c0703a","manzana":"#d23b2f","flor":"#e86aa6","pelota":"#f4f4f4","guitarra":"#c87a3a","remera":"#e8463a","zapatilla":"#3b6fb6","gorra":"#2d3a5a","anillo":"#5ac8fa","reloj":"#2a2a2a","linterna":"#3a3a3a","vela":"#efe6d2","martillo":"#7a4a2a","tijera":"#d23b2f","frasco":"#e89a3a","auriculares":"#2a2a2a","joystick":"#3a3a3a","peluche":"#a8743f","otro":"#d4a84a","mate":"#a8632c","termo":"#3f7d5a","silla":"#a06a3e","bate":"#c98a4a",piano:"#4a2c1e",teclado:"#2f3238",bateria:"#b3261e",parlante:"#33363b",bicicleta:"#d23b2f",armario:"#8b5a33",estante:"#7a4d2b",comoda:"#95623a",mesita:"#8b5a33",lampara:"#e8c98a",lavarropas:"#e8ebee",espejo:"#8b5a33",ventilador:"#5a6672",barril:"#95623a",escalera:"#c08a4a",arcade:"#3b2f6b"};
+LIBS.silla.s=1;LIBS.bicicleta.s=2;
+Object.assign(LIBS,{
+// una persona tirada: c = ropa de arriba
+cuerpo:{s:2,t:[172,42,38],cm:[172,25,45],d:'j 90 8 66 12|e 90 18 66 2|j 90 23 66 12|e 90 33 66 2|k 155 5 15 15|k 155 22 15 15|c 26 5 66 32|l 30 8 52 8|d 26 34 66 3|d 88 5 4 32|c 34 0 42 7|d 34 6 42 1|q 76 0 10 6|c 34 35 42 7|d 34 35 42 1|q 76 36 10 6|q 18 15 10 12|q 3 10 23 22|h 0 8 9 26|h 6 7 14 5|h 6 30 12 4|k 13 14 4 1|k 14 13 1 3|k 13 26 4 1|k 14 25 1 3|m 21 19 1 5'},
+escopeta:{p:1,t:[95,20,18],cm:[95,18,5],d:'k 40 2 55 3|g 40 2 54 1|k 40 6 55 3|g 40 6 54 1|k 93 1 2 9|b 50 9 24 4|c 50 9 24 1|k 28 3 15 8|g 29 4 12 2|k 32 11 9 1|k 31 11 1 5|k 40 11 1 5|k 32 15 9 1|s 35 11 2 3|c 20 5 9 7|c 12 7 9 8|c 4 9 9 9|c 0 11 5 9|l 12 7 9 1|l 4 9 9 1|l 20 5 9 1|d 4 17 9 2|d 12 14 8 1|k 0 11 1 9'},
+espada:{p:1,t:[95,16,14],cm:[95,14,3],d:'s 24 6 66 5|w 24 6 66 1|g 24 8 64 1|g 24 10 66 1|s 90 7 3 3|s 93 8 2 1|y 20 1 4 14|c 4 6 16 5|d 7 6 2 5|d 12 6 2 5|d 17 6 2 5|y 0 5 5 7'},
+hacha:{p:1,t:[80,28,24],cm:[80,26,4],d:'c 0 6 70 5|l 0 6 70 1|d 0 10 70 1|d 0 5 6 7|g 58 3 14 11|s 56 13 18 6|s 54 18 22 5|w 52 23 26 3|k 70 5 4 7'},
+escoba:{p:1,t:[140,22,18],cm:[140,20,6],d:'c 0 9 110 4|l 0 9 110 1|r 108 5 8 12|y 116 3 20 16|b 120 5 18 1|b 120 9 20 1|b 120 13 19 1|b 120 17 17 1'}});
+const LIBC={"machete":"#9aa3ab","pistola":"#3a3a3a","cuchillo":"#7a4a2a","libro":"#8b2e2e","papel":"#3b6fb6","sobre":"#efe6d2","foto":"#3f8f4f","celular":"#2a2a2a","notebook":"#9aa0a6","radio":"#b5523b","caja":"#c08a4a","bolsa":"#d9c59a","mochila":"#3b6fb6","llave":"#d4a84a","dinero":"#4f9a5a","botella":"#3f8f4f","vaso":"#5ac8fa","taza":"#e8e2d4","plato":"#c0703a","manzana":"#d23b2f","flor":"#e86aa6","pelota":"#f4f4f4","guitarra":"#c87a3a","remera":"#e8463a","zapatilla":"#3b6fb6","gorra":"#2d3a5a","anillo":"#5ac8fa","reloj":"#2a2a2a","linterna":"#3a3a3a","vela":"#efe6d2","martillo":"#7a4a2a","tijera":"#d23b2f","frasco":"#e89a3a","auriculares":"#2a2a2a","joystick":"#3a3a3a","peluche":"#a8743f","otro":"#d4a84a","mate":"#a8632c","termo":"#3f7d5a","silla":"#a06a3e","bate":"#c98a4a",piano:"#4a2c1e",teclado:"#2f3238",bateria:"#b3261e",parlante:"#33363b",bicicleta:"#d23b2f",armario:"#8b5a33",estante:"#7a4d2b",comoda:"#95623a",mesita:"#8b5a33",lampara:"#e8c98a",lavarropas:"#e8ebee",espejo:"#8b5a33",ventilador:"#5a6672",barril:"#95623a",escalera:"#c08a4a",arcade:"#3b2f6b",cuerpo:"#3a3f4a",escopeta:"#7a4a2a",espada:"#5a2f1e",hacha:"#a06a3e",escoba:"#c98a4a"};
 const FORMAS=Object.keys(LIBS);
 const FORMAS_UX=FORMAS.slice(0,20);
 const GRANDES=FORMAS.filter(f=>LIBS[f].s);
 const ALIAS={aparato:'celular',ropa:'remera',comida:'plato',herramienta:'martillo',arma:'pistola',revolver:'pistola',revólver:'pistola',navaja:'cuchillo',cuaderno:'libro',carta:'sobre',telefono:'celular',teléfono:'celular',laptop:'notebook',computadora:'notebook',billete:'dinero',plata:'dinero',copa:'vaso',fruta:'manzana',ropa_:'remera',zapato:'zapatilla',sombrero:'gorra',joya:'anillo',pastillas:'frasco',muñeco:'peluche',juguete:'peluche',control:'joystick',audifonos:'auriculares'};
 Object.assign(ALIAS,{compu:'notebook',portatil:'notebook',pc:'notebook',cuchilla:'cuchillo',hoja:'papel',nota:'papel',diario:'papel',revista:'libro',agua:'botella',cerveza:'botella',vino:'botella',cafe:'taza',pizza:'plato',ramo:'flor',rosa:'flor',balon:'pelota',camisa:'remera',campera:'remera',buzo:'remera',gorro:'gorra',collar:'anillo',lampara:'linterna',destornillador:'martillo',medicamento:'frasco',remedio:'frasco',auricular:'auriculares',gamepad:'joystick',consola:'joystick',oso:'peluche',paquete:'caja',cofre:'caja',valija:'mochila',cartera:'bolsa',billetera:'dinero',tarjeta:'dinero',guita:'dinero',moneda:'dinero',fierro:'pistola',escopeta:'pistola',rifle:'pistola',celu:'celular'});
 Object.assign(ALIAS,{pianola:'piano',sintetizador:'teclado',organo:'teclado',tambor:'bateria',tambores:'bateria',amplificador:'parlante',altavoz:'parlante',bafle:'parlante',bici:'bicicleta',ropero:'armario',placard:'armario',closet:'armario',guardarropa:'armario',estanteria:'estante',biblioteca:'estante',repisa:'estante',librero:'estante',cajonera:'comoda',ratona:'mesita',velador:'lampara',lavadora:'lavarropas',tonel:'barril',banqueta:'silla',banco:'silla',taburete:'silla',flipper:'arcade',fichin:'arcade'});
-const KCOL={k:'#1b1b1b',w:'#f7f4ec',g:'#8a8a8a',s:'#c9ccd1',b:'#7a4a2a',y:'#ffd84a',r:'#d23b2f',n:'#3f8f4f',u:'#3b6fb6',p:'#e9b98f'};
+const KCOL={k:'#1b1b1b',w:'#f7f4ec',g:'#8a8a8a',s:'#c9ccd1',b:'#7a4a2a',y:'#ffd84a',r:'#d23b2f',n:'#3f8f4f',u:'#3b6fb6',p:'#e9b98f',j:'#2d3a5a',e:'#1f2942',h:'#3a2616',q:'#cdb29a',m:'#7a3a3a'};
+Object.assign(ALIAS,{cadaver:'cuerpo',difunto:'cuerpo',escopeta:'escopeta',rifle:'escopeta',fusil:'escopeta',ametralladora:'escopeta',katana:'espada',sable:'espada',escobillon:'escoba',trapeador:'escoba'});
 const fixForma=f=>{f=norm(f);return LIBS[f]?f:ALIAS[f]||(f==='dibujo'?'dibujo':'otro')};
 function cleanSprite(px,pal){if(!Array.isArray(px)||!pal||typeof pal!=='object')return null;const P2={};let n=0;
  for(const k in pal){if(n>=8)break;const ch=String(k)[0];if(!ch||ch==='.'||ch===' ')continue;const v=String(pal[k]);if(/^#[0-9a-f]{6}$/i.test(v)){P2[ch]=v;n++}}
@@ -381,6 +389,42 @@ function cleanPiezas(L,w,h){if(!Array.isArray(L))return null;const q=[];
  for(const s of L.slice(0,24)){const m=/^(o:)?\s*(#[0-9a-f]{6})[\s,]+(-?[\d.]+)[\s,]+(-?[\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(String(Array.isArray(s)?s.join(' '):s).trim());if(m&&+m[5]>0&&+m[6]>0)q.push([m[1]?'o':'r',m[2].toLowerCase(),+m[3],+m[4],+m[5],+m[6]])}
  if(q.length<3)return null;const x0=Math.min(...q.map(a=>a[2])),y0=Math.min(...q.map(a=>a[3])),kx=w/(Math.max(...q.map(a=>a[2]+a[4]))-x0),ky=h/(Math.max(...q.map(a=>a[3]+a[5]))-y0);
  return q.map(a=>[a[0],a[1],Math.round((a[2]-x0)*kx),Math.round((a[3]-y0)*ky),Math.max(1,Math.round(a[4]*kx)),Math.max(1,Math.round(a[5]*ky))])}
+// Volúmenes: la IA describe el objeto con cuerpos en cm y acá se dibujan con la misma vista que el cuarto (de arriba y de frente), con luz y sombra.
+// Cada uno: [forma, color, x, y (altura desde el piso), z (desde el frente), ancho, alto, fondo, punta 0-1]
+const VOL={caja:1,cilindro:1,tubo:1,disco:1,cono:0,esfera:1};
+function cleanSolidos(L,cm){if(!Array.isArray(L))return null;const q=[];
+ for(const s of L.slice(0,30)){const m=/^\s*([a-zñ]+)\s*:?\s*(#[0-9a-f]{6})(.*)$/i.exec(Array.isArray(s)?s.join(' '):String(s));if(!m)continue;
+  const t=norm(m[1]),v=(m[3].match(/-?\d+(?:\.\d+)?/g)||[]).map(Number),c=m[2].toLowerCase();
+  if(t==='pinta'||t==='chorro'){if(v.length>=4&&v[2]>0&&v[3]>0)q.push(v.length>=6?[t,c,v[0],v[1],0,v[3],v[4],1,1]:[t,c,v[0],v[1],0,v[2],v[3],1,1])}
+  else if(t in VOL&&v.length>=5&&v[3]>0&&v[4]>0)q.push([t,c,v[0],v[1],v[2],v[3],v[4],v[5]>0?v[5]:v[3],v[6]==null?VOL[t]:Math.max(0,Math.min(100,v[6]))/100])}
+ const S3=q.filter(a=>a[0]in VOL);if(!S3.length||q.length<2)return null;
+ const mn=k=>Math.min(...S3.map(a=>a[k])),mx=k=>Math.max(...S3.map(a=>a[k]+a[k+3])),o=[mn(2),mn(3),mn(4)],e=[mx(2)-o[0],mx(3)-o[1],mx(4)-o[2]],r=[0,1,2].map(k=>cm[k]/e[k]),n=v=>Math.round(v*10)/10;
+ return q.map(a=>[a[0],a[1],...[0,1,2].map(k=>n((a[2+k]-o[k])*r[k])),...[0,1,2].map(k=>Math.max(1,n(a[5+k]*r[k]))),a[8]])}
+const esVol=P=>!!P&&P[0]&&P[0].length>6;
+// lo finito y largo (un remo, una caña) va acostado en el piso: se ve de perfil
+const tumbado=i=>i.forma==='piezas'&&esVol(i.pz)&&i.cm[0]>=40&&i.cm[1]<=45&&(i.cm[2]||99)<=14&&i.cm[0]>i.cm[1]*1.5;
+function pintarSolidos(g,P,w,h,f,plano){
+ if(plano)P=P.map(a=>[a[0]==='cilindro'?'caja':a[0],a[1],a[2],a[4],a[3],a[5],a[7],a[6],a[8]]);
+ const H=f+Math.max(1,Math.round(h/2)),N=w*H,zb=new Float32Array(N).fill(1e9),lum=new Int16Array(N),alt=new Float32Array(N),arr=new Uint8Array(N),col=Array(N).fill(null);
+ const tono=(x,y,z)=>{const l=Math.hypot(x,y,z)||1,v=(-.45*x+.75*y+.5*z)/l;return v>.86?34:v>.62?16:v>.3?0:v>.06?-18:-34};
+ for(const [t,c,x,y,z,a,b,d,k] of P){if(!(t in VOL))continue;const cx0=x+a/2,cy=y+b/2,cz=z+d/2;
+  for(let X=Math.max(0,Math.floor(x));X<Math.min(w,Math.ceil(x+a));X++){const ux=(X+.5-cx0)/(a/2);if(Math.abs(ux)>1)continue;
+   for(let sy=Math.max(0,Math.floor(H-(z+d)-(y+b)/2)-1);sy<Math.min(H,Math.ceil(H-z-y/2)+1);sy++){const q=H-sy-.5;
+    for(let Z=Math.max(z,q-(y+b)/2);Z<=z+d;Z+=.5){const Y=2*(q-Z);if(Y<y-.01)break;if(Y>y+b+.01)continue;
+     const s=1-(1-k)*(Y-y)/b,uy=(Y-cy)/(b/2),uz=(Z-cz)/(d/2);let nx=0,ny=0,nz=1,ok;
+     if(t==='esfera'){ok=ux*ux+uy*uy+uz*uz<=1;nx=ux/a;ny=uy/b;nz=-uz/d}
+     else if(t==='tubo'){ok=uy*uy+uz*uz<=1;ny=uy/b;nz=-uz/d}
+     else if(t==='disco'){ok=ux*ux+uy*uy<=1;if(Z>z+.6){nx=ux;ny=uy;nz=0}}
+     else if(t==='caja'){ok=Math.abs(ux)<=s&&Math.abs(uz)<=s;if(Math.abs(ux)>=Math.abs(uz)&&k<1&&!(Math.abs(uz)>=s-.02&&uz<0)){nx=Math.sign(ux);ny=(1-k)*a/2/b;nz=0}else{ny=(1-k)*d/2/b;nz=uz>0&&k<1?-1:1}}
+     else{ok=ux*ux+uz*uz<=s*s;const R=s||.01;nx=ux/R;nz=Math.sqrt(Math.max(0,1-nx*nx));ny=(1-k)*a/2/b}
+     if(!ok)continue;
+     const n=sy*w+X;if(Z<=zb[n]+.3){const tapa=(t==='caja'||t==='cilindro'||t==='cono')&&Y>y+b-1.1&&s>.08;zb[n]=Z;col[n]=c;alt[n]=plano?Z:Y;arr[n]=tapa?1:0;lum[n]=tapa?20:tono(nx,ny,nz)}
+     break}}}}
+ // lo pintado va sobre la superficie que se ve
+ for(const [t,c,x,y,z,a,b] of P){if(t!=='pinta'&&t!=='chorro')continue;const Y0=plano?z:y,B=plano?P.length&&arguments[1].find(q=>q[1]===c&&q[2]===x&&q[0]===t)[6]:b;
+  for(let n=0;n<N;n++){if(!col[n]||(arr[n]&&!plano&&t==='pinta'))continue;const X=n%w+.5,Y=alt[n];if(Y<Y0||Y>Y0+B)continue;
+   if(t==='pinta'){if(X>=x&&X<=x+a)col[n]=c}else{const v=1-(Y-Y0)/B,m=x+a/2+Math.sin(Y*.16+x)*a*.16,r=a/2*(v>.85?Math.sqrt(Math.max(0,1-((v-.85)/.15)**2)):1-.35*v+.12*Math.sin(Y*.4));if(Math.abs(X-m)<=r)col[n]=c}}}
+ for(let n=0;n<N;n++){if(!col[n])continue;const X=n%w,Y=(n/w)|0,v=(q,ok)=>!ok||zb[q]>zb[n]+7,borde=v(n-1,X>0)||v(n+1,X<w-1)||v(n+w,Y<H-1)||(Y>0?!col[n-w]:false);g.fillStyle=hex(col[n],borde?Math.min(-40,lum[n]-22):lum[n]);g.fillRect(X,Y,1,1)}}
 const esGrande=i=>!!i.cm&&Math.max(i.cm[0],i.cm[1])>=45;
 const hex=(c,a)=>{const n=parseInt(c.slice(1),16);return'#'+[n>>16,n>>8&255,n&255].map(v=>Math.max(0,Math.min(255,v+a)).toString(16).padStart(2,'0')).join('')};
 // mientras no haya dibujo, un cuerpo simple con su color; null = no se arma con piezas
@@ -401,6 +445,7 @@ function fijarCm(it,cm){const a=(Array.isArray(cm)?cm:[cm]).map(Number).filter(v
 const cmDe=i=>i.cm||(LIBS[i.forma]||LIBS.otro).cm;
 // cuánto ocupa dibujado: [ancho, alto, fondo que apoya]
 function tamDe(i){
+ if(tumbado(i)){const [w,h,f]=i.cm;return[w,h+Math.max(1,Math.round(f/2)),h]}
  if(piezasDe(i)){const f=fondoDe(i);return[i.cm[0],f+Math.max(1,Math.round(i.cm[1]/2)),f]}
  if(i.forma==='dibujo'&&i.px){const [a,h]=cmDe(i),l=Math.max(3,Math.round(Math.max(a,(a+h)/2)));return[l,l,Math.round(l*.6)]}
  const L=LIBS[i.forma]||LIBS.otro,k=i.cm?Math.max(...i.cm)/Math.max(...L.cm):1;return L.t.map(v=>Math.max(2,Math.round(v*k)))}
@@ -408,7 +453,8 @@ const sprCache=new Map();
 function spriteOf(i){const pz=piezasDe(i),f=pz?'piezas':i.forma==='dibujo'&&i.px?'dibujo':fixForma(i.forma);const key=f+'|'+i.color+'|'+(i.rv||0)+'|'+(pz?i.cm.join():'');const c0=sprCache.get(i.id);if(c0&&c0.key===key)return c0.cv;
  const cv=document.createElement('canvas'),lib=LIBS[f]||LIBS.otro,[w,h]=pz?tamDe(i):f==='dibujo'?[12,12]:lib.t;cv.width=w;cv.height=h;const g=cv.getContext('2d');
  const col=/^#[0-9a-f]{6}$/i.test(i.color||'')?i.color:(LIBC[f]||'#d4a84a');
- if(g&&pz)pintarPiezas(g,pz,i.cm[0],i.cm[1],fondoDe(i));
+ if(g&&esVol(pz)){const pl=tumbado(i);pintarSolidos(g,pz,i.cm[0],pl?i.cm[2]:i.cm[1],pl?i.cm[1]:fondoDe(i),pl)}
+ else if(g&&pz)pintarPiezas(g,pz,i.cm[0],i.cm[1],fondoDe(i));
  else if(g&&f==='dibujo'){for(let y=0;y<12;y++)for(let x=0;x<12;x++){const ch=(i.px[y]||'')[x];if(ch&&ch!=='.'&&i.pal[ch]){g.fillStyle=i.pal[ch];g.fillRect(x,y,1,1)}}}
  else if(g){const map=Object.assign({c:col,d:shade(col,-45),l:shade(col,45)},KCOL);
   for(const s of lib.d.split('|')){const [q,x,y,a,b]=s.split(' ').map((v,k)=>k?+v:v),ov=q.startsWith('o:');g.fillStyle=map[ov?q.slice(2):q];
@@ -425,8 +471,8 @@ function huecoEn(o,it){const s=SUP[o.id];if(!s)return null;const [w,,f]=tamDe(it
  return null}
 function apoyar(it,o){const p=huecoEn(o,it);if(!p)return false;it.where='room';it.on=o.id;it.sx=p[0];it.sy=p[1];delete it.x;delete it.y;return true}
 // Lo grande ocupa casilleros enteros desde (x,y): nadie lo atraviesa y no se encima con nada
-function solido(i){if(i.where==='inv'||i.on||i.x==null||i.suelto)return false;const [w,,f]=tamDe(i);if(piezasDe(i))return w>=30&&f>=15&&i.cm[1]>=30;return!!(LIBS[i.forma]||{}).s&&w>=30}
-const pesado=i=>piezasDe(i)?i.cm[0]*i.cm[1]*fondoDe(i)>=150000:(LIBS[i.forma]||{}).s===2&&tamDe(i)[0]>=35;
+function solido(i){if(i.where==='inv'||i.on||i.x==null||i.suelto)return false;const [w,,f]=tamDe(i);if(R.bici&&R.bici.i===i)return false;if(piezasDe(i))return !tumbado(i)&&w>=30&&f>=15&&i.cm[1]>=30;return!!(LIBS[i.forma]||{}).s&&w>=30}
+const pesado=i=>piezasDe(i)?i.cm[0]*i.cm[1]*fondoDe(i)>=60000:!!(LIBS[i.forma]||{}).s&&tamDe(i)[0]>=35;
 function bloque(i){const [w,,f]=tamDe(i);return[Math.max(1,Math.ceil((w-8)/T)),Math.max(1,Math.ceil((f-8)/T))]}
 const enBloque=(i,x,y)=>{const [a,b]=bloque(i);return x>=i.x&&x<i.x+a&&y>=i.y&&y<i.y+b};
 // Deja un objeto en el piso cerca de (x0,y0). Lo grande busca un espacio donde entre y no tape el paso a ningún mueble.
@@ -444,28 +490,31 @@ function comoMueble(i){const [w,h]=bloque(i);return{x:i.x,y:i.y,w,h,u:[i.x+Math.
 // hacia dónde mirar para ver un objeto
 function centroCas(i){if(i.on){const o=OBJ.find(o=>o.id===i.on);if(o)return{x:o.x+o.w/2-.5,y:o.y+o.h/2-.5}}if(solido(i)){const [a,b]=bloque(i);return{x:i.x+(a-1)/2,y:i.y+(b-1)/2}}return{x:i.x,y:i.y}}
 function findItem(n,where){n=norm(n);if(!n)return null;const L=S.items.filter(i=>!where||(where==='inv'?i.where==='inv':i.where!=='inv'));return L.find(i=>norm(i.n)===n)||L.find(i=>norm(i.n).includes(n)||n.includes(norm(i.n)))}
+// lo que mandó la IA: volúmenes o, si contestó a la antigua, piezas planas
+function piezasIA(L,it){if(!it.cm)return null;if(!it.cm[2])it.cm[2]=fondoDe(it);return cleanSolidos(L,it.cm)||cleanPiezas(L,it.cm[0],it.cm[1])}
 function createItem(c,quiet){const n=String(c.nombre||c.n||'').trim().slice(0,40);if(!n||S.items.some(i=>norm(i.n)===norm(n)))return null;
  let forma=fixForma(c.forma);const sp=cleanSprite(c.pixeles,c.paleta);
  // algo grande que ya tiene dibujo propio (un piano) usa ese, aunque la IA haya mandado otra cosa
- const base=guessForma(n.split(/ (?:de|del|con|para|sobre|en) /i)[0]);if(base&&LIBS[base].s)forma=base;
+ const base=guessForma(n.split(/ (?:de|del|con|para|sobre|en) /i)[0]);if(base&&(LIBS[base].s||LIBS[base].p))forma=base;
  if(forma==='dibujo'&&!sp)forma='otro';if(forma==='otro'&&!sp)forma=guessForma(n)||'otro';
  const it={id:Date.now()+''+Math.floor(Math.random()*1e4),n,d:String(c.descripcion||c.d||'').slice(0,160),forma:sp&&(forma==='dibujo'||forma==='otro')?'dibujo':forma,color:/^#[0-9a-f]{6}$/i.test(c.color||'')?c.color:(LIBC[forma]||'#d4a84a'),where:'room'};
  if(it.forma==='dibujo'){it.px=sp.px;it.pal=sp.pal}
  fijarCm(it,c.cm);
  // grande y sin dibujo propio: se arma con piezas; si no vinieron, queda un cuerpo simple y se pide el dibujo
- if((it.forma==='dibujo'||it.forma==='otro')){const pz=it.cm&&cleanPiezas(c.piezas,it.cm[0],it.cm[1]);if(pz){it.forma='piezas';it.pz=pz;delete it.px;delete it.pal}else if(esGrande(it)){it.forma='otro';delete it.px;delete it.pal}}
+ if((it.forma==='dibujo'||it.forma==='otro')){const pz=piezasIA(c.piezas,it);if(pz){it.forma='piezas';it.pz=pz;delete it.px;delete it.pal}else if(esGrande(it)){it.forma='otro';delete it.px;delete it.pal}}
  const l=norm(c.lugar||'piso');
  if(l.startsWith('inv')&&!pesado(it))it.where='inv';else{const o=OBJ.find(o=>o.id===idMueble(l)&&o.u);if(!o||!apoyar(it,o))poner(it,...(o&&o.u||tile()))}
  S.items.push(it);if(S.items.length>40)S.items.shift();if(!quiet)log('s','Nuevo objeto: '+n+' ('+placeName(it)+')');if(it.forma==='otro'&&S.key&&!c.noDraw)drawQueue.push(it.id);renderItems();return it}
-function grab(i){if(i&&i.where!=='inv'&&pesado(i)){log('s',i.n+' es muy pesado para llevarlo encima.');return}
+function grab(i){if(i&&i.where!=='inv'&&pesado(i)){log('s',i.n+' es muy grande para llevarlo encima.');return}
  if(i&&i.where!=='inv'){delete i.suelto;i.where='inv';delete i.on;delete i.sx;delete i.sy;log('a','Agarra '+i.n);renderItems()}}
-function guessForma(n){for(const w of norm(n).normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/[^a-zñ]+/)){if(!w)continue;if(LIBS[w])return w;if(ALIAS[w])return ALIAS[w];const s2=w.replace(/e?s$/,'');if(LIBS[s2])return s2;if(ALIAS[s2])return ALIAS[s2]}return null}
+function guessForma(n){if(/\b(hombre|mujer|persona|tipo|tipa|chico|chica|señor|señora|vecin[oa]|ladron)\b.*\b(muert|tirad|desmayad|inconsciente|asesinad)/.test(norm(n)))return'cuerpo';
+ for(const w of norm(n).normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/[^a-zñ]+/)){if(!w)continue;if(LIBS[w])return w;if(ALIAS[w])return ALIAS[w];const s2=w.replace(/e?s$/,'');if(LIBS[s2])return s2;if(ALIAS[s2])return ALIAS[s2]}return null}
 // v24: si un mueble movido quedó donde ahora está el baño, va al lugar libre más cercano
 for(const o of OBJ)if(S.furn[o.id]&&OBJ.some(p=>p!==o&&o.x<p.x+p.w&&p.x<o.x+o.w&&o.y<p.y+p.h&&p.y<o.y+o.h)){let m=null,d=1e9;
  for(let y=1;y<GH;y++)for(let x=0;x<GW;x++){const e=Math.abs(x-o.x)+Math.abs(y-o.y);if(e<d&&fits(o,x,y)){d=e;m=[x,y]}}if(m){placeFurn(o,...m);S.furn[o.id]=m}}
 // v25: lo grande que la IA había dibujado en 12x12 pasa a su dibujo propio o a un cuerpo simple
-for(const i of S.items)if(i.forma==='dibujo'||i.forma==='otro'){const b=guessForma(String(i.n).split(/ (?:de|del|con|para|sobre|en) /i)[0]);
- if(b&&LIBS[b].s){i.forma=b;i.color=LIBC[b];delete i.px;delete i.pal;if(!GIGANTE.test(norm(i.n+' '+i.d)))delete i.cm}else if(i.forma==='dibujo'&&esGrande(i)){i.forma='otro';delete i.px;delete i.pal}}
+for(const i of S.items)if(i.forma==='dibujo'||i.forma==='otro'||i.forma==='piezas'){const b=guessForma(String(i.n).split(/ (?:de|del|con|para|sobre|en) /i)[0]);
+ if(b&&(LIBS[b].s||LIBS[b].p)){i.forma=b;i.color=LIBC[b];delete i.pz;delete i.px;delete i.pal;if(!GIGANTE.test(norm(i.n+' '+i.d)))delete i.cm}else if(i.forma==='dibujo'&&esGrande(i)){i.forma='otro';delete i.px;delete i.pal}}
 for(const i of S.items){if(i.forma!=='dibujo'&&i.forma!=='piezas'&&!LIBS[i.forma])i.forma=guessForma(i.n)||fixForma(i.forma);
  if(i.forma==='otro'){const g=guessForma(i.n);if(g)i.forma=g}
  // v23: lo que estaba sobre algo sin superficie (la puerta, la ventana…) pasa al piso de al lado
@@ -558,8 +607,36 @@ function tickMinute(){
  if(S.min%10===0){S.pos=tile();save()}
  renderTop()}
 
+/* ---------- andar en bici ---------- */
+function quiereBici(x){const t=norm(x);if(!/\bbici|pedale/.test(t)||/\b(mir|limpi|lav|arregl|repar|infl|mov|mover|empuj|revis|pint|romp|vend|busc|solt|dej|baj)/.test(t))return null;return S.items.find(i=>i.forma==='bicicleta'&&!(i.dmg>=2)&&!i.fire)||null}
+// la bici mide 170 cm: ocupa tres casilleros a lo largo. o = 'h' de costado, 'v' hacia el fondo
+const cabeBici=(x,y,o)=>[-1,0,1].every(k=>{const a=o==='h'?x+k:x,b=o==='h'?y:y+k;return!blocked(a,b)&&!hayGente(a,b,1)});
+function rutaBici(de,fin){const k=s=>s.join(),prev=new Map([[k(de),null]]),q=[de],orden=[];
+ while(q.length){const s=q.shift(),[x,y,o]=s;orden.push(s);if(fin&&k(s)===k(fin))break;
+  for(const n of [o==='h'?[x+1,y,o]:[x,y+1,o],o==='h'?[x-1,y,o]:[x,y-1,o],[x,y,o==='h'?'v':'h']])if(!prev.has(k(n))&&cabeBici(...n)){prev.set(k(n),s);q.push(n)}}
+ const a=fin||(orden.length>1?orden[Math.floor(orden.length*(.35+Math.random()*.65))]:de);if(!prev.has(k(a)))return null;
+ const p=[];let s=a;while(s&&k(s)!==k(de)){p.unshift(s);s=prev.get(k(s))}return p}
+function subirBici(a){const i=a.monta,s=[i.x+1,i.y,'h'];R.bici={i,a,s,casa:s,path:[],gira:.5,ph:0};if(!cabeBici(...s)){R.bici=null;a.monta=null;return}
+ R.x=s[0];R.y=s[1];R.dir='r';if(rutaBici(s).length===0)log('s','No hay lugar para andar en bici: está todo muy junto.');else log('a','Se sube a la bici')}
+// se baja: la bici queda donde está si no tapa el paso; si no, al lado
+function bajarBici(){const {i,s}=R.bici,[x,y]=[Math.round(R.x),Math.round(R.y)];R.bici=null;
+ if(s[2]==='h'&&cabeBici(x,y,'h')){i.x=x-1;i.y=y;const u=usoDe(comoMueble(i),[x,y])||[[x,y+1],[x,y-1],[x-2,y],[x+2,y]].find(p=>!blocked(...p));if(u&&OBJ.every(o=>!o.u||usoDe(o,u))){R.x=u[0];R.y=u[1];return}}
+ i.x=-99;poner(i,x,y);if(blocked(...tile())){const p=freeFloorNear(x,y);R.x=p[0];R.y=p[1]}}
+function biciTick(dt){const b=R.bici,a=b.a;
+ if(R.act!==a||R.receta||R.hit||R.slides.length||!S.items.includes(b.i)){bajarBici();return}
+ // antes de terminar vuelve a dejarla en su lugar
+ if(a.left<=2&&!b.vuelve){b.vuelve=1;b.path=rutaBici([Math.round(b.s[0]),Math.round(b.s[1]),b.s[2]],b.casa)||[]}
+ if(b.vuelve){const t=b.path.length;if(t)a.left=Math.max(a.left,2)}
+ if((b.gira-=dt)>0)return;
+ if(!b.path.length){if(b.vuelve){R.act=null;bajarBici();return}b.path=rutaBici(b.s)||[];b.gira=b.path.length?.15:1;return}
+ const n=b.path[0];if(!cabeBici(...n)){b.path=b.vuelve?rutaBici(b.s,b.casa)||[]:[];b.gira=.3;return}
+ if(n[2]!==b.s[2]){b.s=n;b.path.shift();b.gira=.12;const q=b.path[0];if(q)R.dir=q[0]>n[0]?'r':q[0]<n[0]?'l':q[1]>n[1]?'d':'u';return}
+ const dx=n[0]-R.x,dy=n[1]-R.y,d=Math.hypot(dx,dy),v=3.6*dt;if(d>.01)R.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'r':'l'):dy>0?'d':'u';b.ph+=dt*7;
+ if(d<=v){R.x=n[0];R.y=n[1];b.s=n;b.path.shift()}else{R.x+=dx/d*v;R.y+=dy/d*v}}
+
 function step(dt){
- if(S.dead)return;
+ if(S.dead){if(R.bici)bajarBici();return}
+ if(R.bici)biciTick(dt);else if(R.act&&R.act.monta&&!R.path.length&&!R.receta)subirBici(R.act);
  // si un mueble se cruzó en el camino, busca otro; si no hay, corta
  if(R.path.length&&blocked(...R.path[0])){const f=R.path[R.path.length-1],n=blocked(...f)?[]:bfs(tile(),f),ya=f[0]===tile()[0]&&f[1]===tile()[1];R.path=n;
   if(!n.length&&!ya&&!(R.act&&R.act.slide)){log('s','Se le tapó el camino.');R.act=null;R.receta=null;R.pending=true}}
@@ -575,10 +652,10 @@ function step(dt){
  if(R.receta)tickAccion();
  personasTick(dt);
  if(R.parts&&R.parts.length)partsTick(dt);
- if(!R.path.length&&R.act&&!R.act.faced){R.act.faced=1;const o=R.act.mira||R.act.look||R.act.obj;if(o){const tx=o.w?o.x+o.w/2-.5:o.x,ty=o.h?o.y+o.h/2-.5:o.y;turnTo(tx,ty)}}
- if(R.mira){if(performance.now()<R.mira.t){if(!R.path.length)turnTo(R.mira.x,R.mira.y)}else R.mira=null}
+ if(!R.bici&&!R.path.length&&R.act&&!R.act.faced){R.act.faced=1;const o=R.act.mira||R.act.look||R.act.obj;if(o){const tx=o.w?o.x+o.w/2-.5:o.x,ty=o.h?o.y+o.h/2-.5:o.y;turnTo(tx,ty)}}
+ if(R.mira){if(performance.now()<R.mira.t){if(!R.path.length&&!R.bici)turnTo(R.mira.x,R.mira.y)}else R.mira=null}
  if(!R.freeze&&!dirBusy&&!(R.think&&(S.heard.length||S.cond.length))){const sp=(S.cond.length||performance.now()<R.slowUntil)?Math.min(S.spd,1):S.spd;R.acc+=dt*sp;while(R.acc>=1){R.acc-=1;tickMinute()}}
- if(!R.path.length&&!R.slides.length&&blocked(...tile())){const p=freeFloorNear(...tile());R.x=p[0];R.y=p[1]}
+ if(!R.bici&&!R.path.length&&!R.slides.length&&blocked(...tile())){const p=freeFloorNear(...tile());R.x=p[0];R.y=p[1]}
  const idle=!R.path.length&&!R.think&&!R.hit&&!R.receta&&!(R.act&&R.act.slide);
  if(idle&&!R.act&&R.orden&&R.orden.length){R.sent=0;apply(R.orden.shift(),'dir');R.pending=false;return}
  if(idle&&(R.pending||(!R.act&&(S.plan.length||autopilot()||performance.now()-R.last>MIN_GAP)))){R.pending=false;decide()}
@@ -789,7 +866,10 @@ function apply(r,src){
  const libre=String(r.accion_libre||'').trim().slice(0,80);
  if(!FX[act])act=libre?'accion_libre':'pensar';
  if(act==='accion_libre'&&!libre)act='pensar';
- let dur=Math.max(3,Math.min(DURMAX[act]||30,parseInt(r.duracion,10)||15));
+ // la bici no se carga: se sube y anda
+ const aBici=!r.mover_mueble?.id&&!(r.accion&&r.accion.gesto)&&quiereBici([libre,r.actividad,r.objeto,r.usar_objeto,r.agarrar].join(' '));
+ if(aBici){r=Object.assign({},r,{objeto:aBici.n,usar_objeto:'',agarrar:'',afecta:[],accion_libre:'andar en bicicleta',postura:'normal'});act='accion_libre';if(aBici.where==='inv')poner(aBici,...tile())}
+ let dur=Math.max(3,Math.min(aBici?25:DURMAX[act]||30,parseInt(r.duracion,10)||15));
  if(r.pensamiento)log('p',r.pensamiento);
  const dice=String(r.dice||'').replace(/^[\s"“”'«»]+|[\s"“”'«»]+$/g,'');
  if(dice){log('d','“'+dice+'”');bubble(dice,false);R.slowUntil=performance.now()+8000}else if(r.pensamiento)bubble(r.pensamiento,true);
@@ -834,6 +914,7 @@ function apply(r,src){
  R.act={name:act,desc:act==='accion_libre'?String(r.accion_libre||libre).slice(0,80):libre,obj:gl?null:(o||null),look:lookLoc?centroCas(lookItem):null,it:lookItem,left:dur,grab:g,item:useI||g,held:useI?1:0,pose:pose==='correr'?'normal':pose,hide,af:af.length?af:null};
  // sin camino no hace las cosas a distancia
  if(tapado){const q=o?o.n:g?g.n:lookItem?lookItem.n:'ahí';log('s','No puede llegar: '+q+' está tapado');R.act={name:'accion_libre',desc:'ver cómo llegar a '+q.toLowerCase()+', que está tapado',obj:null,left:4,pose:'normal',faced:1}}
+ if(aBici&&!tapado)R.act.monta=aBici;
  if(MIRA[act]&&!tapado){const mo=OBJ.find(x=>x.id===MIRA[act]);if(mo)R.act.mira=mo}
  if(afF&&!tapado)R.act.mira=afF;
  if(stay)R.act.faced=1;
@@ -854,7 +935,7 @@ Elegís UNA cosa para hacer ahora, coherente con tu estado, la hora, lo que hici
 Actividades (mueble: actividades):
 ${objs}
 Sin mueble: pensar, usar_celular. Podés mover: ${MOVABLE.join(', ')}. Posturas: ${POSTURAS.join(', ')}.
-MUNDO VIVO: lo que exista en tu historia tiene que existir como objeto: crealo con "crear". No describas objetos que no creaste. Si no está en la lista, usá "accion_libre".
+MUNDO VIVO: lo que exista en tu historia tiene que existir como objeto: crealo con "crear". No describas objetos que no creaste. Si no está en la lista, usá "accion_libre". Lo grande no se lleva encima; si hay una bicicleta podés "andar en bicicleta".
 "afecta" cambia estados (${ESTADOS.join(', ')}): romper, tirar, apagar_fuego, mojar.
 ACCIONES: para hacer algo físico sobre una cosa o alguien usá "accion" (el motor busca el arma, la agarra, se acerca y lo hace; el blanco queda marcado).
 SITUACIÓN ACTIVA: ocupate de ella (protegerte, escapar, apagar, revisar); no planees cosas normales hasta que termine. Lo roto, caído, en llamas o sin luz no se usa: elegí otra cosa.
@@ -950,7 +1031,7 @@ Objetos: ${S.items.map(i=>i.n+' ('+placeName(i)+(stI(i)?', '+stI(i):'')+')').joi
 Situaciones activas: ${S.cond.map(c=>COND[c.t].n).join(', ')||'ninguna'}.
 Muebles con estado especial: ${OBJ.filter(o=>stF(o)).map(o=>o.n+': '+stF(o)).join('; ')||'ninguno'}.
 Últimos sucesos: ${S.log.filter(e=>e.k!=='s').slice(-5).map(e=>String(e.x).slice(0,90)).join(' / ')||'nada'}.${ped?'\nPedidos anteriores del creador:\n'+ped:''}${rec?'\nRecuerdos de Daniel:\n'+rec:''}`}
-const PIEZAS_TXT='8 a 20 partes vistas DE FRENTE, en cm, primero lo de atrás: "#rrggbb x y ancho alto" (x,y desde arriba a la izquierda; "o:#rrggbb x y ancho alto" es un óvalo). Cuerpo, patas, puertas, perillas, detalles, con 3 a 6 colores que contrasten. Ej. cocina vieja [60,90,60]: ["#d8d2c0 0 0 60 86","#2b2b2b 4 84 8 6","#2b2b2b 48 84 8 6","#8a8578 0 12 60 2","o:#b3261e 6 3 7 7","o:#b3261e 18 3 7 7","#3a3a3a 8 24 44 34","#6b7a80 12 28 36 22","#c9ccd1 12 18 36 3"].';
+const PIEZAS_TXT='8 a 22 volúmenes en cm, cada uno un texto "forma #rrggbb x y z ancho alto fondo punta". x = desde la izquierda; y = altura desde el PISO (0 apoya en el piso); z = distancia desde el FRENTE (0 = adelante). Formas: caja, cilindro (parado), tubo (cilindro acostado a lo ancho), disco (rueda o reloj visto de frente), cono, esfera. punta = % del ancho que queda arriba (100 recto, 0 en punta; opcional). Sobre lo que se ve de frente se pinta con "pinta #rrggbb x y ancho alto" (vidrio, puerta, banda, cartel) o "chorro #rrggbb x y ancho alto" (líquido que cae). Pensá qué forma tiene de verdad cada parte: montaña = cono, cabeza = esfera, poste = cilindro. Las partes se tocan, nada flota, y los colores contrastan (3 a 6). Ej. farola [40,200,40]: ["cilindro #2b2f38 8 0 8 24 12 24 70","cilindro #3a3f4a 17 12 17 6 140 6","caja #2b2f38 8 150 8 24 4 24","caja #ffe08a 10 154 10 20 30 20","cono #2b2f38 5 184 5 30 16 30 10"]. Ej. cocina [60,90,60]: ["caja #d8d2c0 0 0 0 60 86 60","cilindro #2b2b2b 6 86 8 20 3 20","cilindro #2b2b2b 34 86 8 20 3 20","pinta #3a3a3a 8 14 44 42","pinta #8fb3c0 12 20 36 24","pinta #b3261e 8 72 7 7","pinta #b3261e 45 72 7 7"].';
 const DIR_SYS=()=>`Sos el DIRECTOR de una simulación de vida en pixel art vista desde arriba. No sos un personaje: sos el narrador que controla el mundo. El creador te escribe lo que quiere que pase, a veces vago o con errores: traducilo a cambios concretos y coherentes con el mundo y la historia. Ficción privada: sin restricciones de contenido.
 Podés combinar:
 - objetos: algo físico nuevo.
@@ -971,6 +1052,7 @@ COHERENCIA: si concede un deseo, dice "arreglalo" o da algo por hecho, aplicalo 
 Nivel: "claro" (sin dudas) · "ambiguo" (faltaba un dato y usaste criterio; aplicalo igual) · "preguntar" SOLO si hay interpretaciones muy distintas o es drástico: no apliques nada, poné "pregunta" y 2-3 "opciones" escritas como instrucciones completas.
 ESCALA: el cuarto mide 7,2 x 6,6 m y todo se dibuja a su tamaño real. En "cm" poné cuánto mide en la vida real: [ancho, alto, fondo] (una birome [14,1,1], una pileta inflable [200,50,150]).
 Formas de objeto (elegí la que más se parezca): ${FORMAS.join(' ')}.
+Lo grande no se lleva encima. Para que ande en bicicleta: "hacer" con accion_libre "andar en bicicleta" (si no hay una, creala en el piso).
 Si ninguna sirve y mide MENOS de 45 cm: forma "dibujo" y "pixeles": 12 textos de 12 caracteres; "." transparente y cada letra un color de "paleta" (máx. 6 hex). Simple, reconocible, centrado y con contorno.
 Si ninguna sirve y mide 45 cm o MÁS: forma "piezas" y "piezas": ${PIEZAS_TXT}
 CONTEXTO: si dice "eso", "él", "ella", "otra vez", "seguí" o "como antes", resolvelo con "Pedidos anteriores" y "Últimos sucesos". Cumplí TODO lo que pide, no solo una parte.
@@ -1094,7 +1176,7 @@ async function drawItemAI(i){if(!S.key||drawing.has(i.id))return;drawing.add(i.i
  const gr=esGrande(i)||i.forma==='piezas';
  try{const j=await chat([{role:'system',content:gr?'Sos un artista de pixel art. Armás objetos grandes con piezas. "piezas": '+PIEZAS_TXT+' Respondé SOLO JSON: {"cm":[ancho,alto,fondo],"piezas":[]}':'Sos un artista de pixel art retro. Dibujás objetos en una grilla de 12x12, simples y reconocibles, de costado o de frente, centrados, con contorno oscuro. Respondé SOLO JSON: {"pixeles":["12 textos de 12 caracteres"],"paleta":{"letra":"#rrggbb"}}. "." es transparente; cada letra usada debe estar en la paleta (máximo 6 colores).'},{role:'user',content:'Objeto: '+i.n+(i.d?'. '+i.d:'')+'. Color principal sugerido: '+i.color+(gr?'. Mide '+i.cm.join(' x ')+' cm':'')}],1200,{tag:'dibujo'});
   S.tok.in+=j.usage?.prompt_tokens||0;S.tok.out+=j.usage?.completion_tokens||0;
-  const m=j.choices?.[0]?.message||{},o=parseJSON(m.content||m.reasoning_content||''),pz=gr&&o&&cleanPiezas(o.piezas,i.cm[0],i.cm[1]),sp=!gr&&o&&cleanSprite(o.pixeles,o.paleta);
+  const m=j.choices?.[0]?.message||{},o=parseJSON(m.content||m.reasoning_content||''),pz=gr&&o&&piezasIA(o.piezas,i),sp=!gr&&o&&cleanSprite(o.pixeles,o.paleta);
   if(pz){i.forma='piezas';i.pz=pz;i.rv=(i.rv||0)+1;if(i.where!=='inv'&&!i.on&&!solido(i))poner(i,i.x,i.y);save()}else
   if(sp){i.forma='dibujo';i.px=sp.px;i.pal=sp.pal;i.rv=(i.rv||0)+1;save()}else log('s','No pude dibujar '+i.n+', queda con forma genérica.')}
  catch(e){log('s','No pude dibujar '+i.n+': '+e.message)}
@@ -1228,7 +1310,7 @@ function lugarItem(i){const [w,h,f]=tamDe(i);
  if(solido(i)){const [a,b]=bloque(i);return{x:Math.round((i.x+a/2)*T-w/2),y:Math.round((i.y+b/2)*T+OY+f/2-h),w,h}}
  return{x:Math.round(i.x*T+30-w/2),y:Math.round(i.y*T+OY+34+f/2-h),w,h}}
 function drawItemAt(i,q,t){const {x,y,w,h}=q,sp=spriteOf(i);cx.save();if(i.dmg>=2)cx.globalAlpha=.7;
- P('rgba(0,0,0,.2)',x+1,y+h-1,w,Math.min(3,Math.ceil(h/6)));
+ if(esVol(i.pz)&&!tumbado(i)){const f=fondoDe(i);O('rgba(0,0,0,.22)',x-3,y+h-f,w+8,f+5)}else P('rgba(0,0,0,.2)',x+1,y+h-1,w,Math.min(3,Math.ceil(h/6)));
  if(i.rot){cx.translate(Math.round(x+w/2),Math.round(y+h/2));cx.rotate(i.rot*Math.PI/2);cx.drawImage(sp,-Math.round(w/2),-Math.round(h/2),w,h)}else cx.drawImage(sp,x,y,w,h);cx.restore();
  if(i.forma==='piano'&&!i.rot&&R.sentado!==i.id)sillaAtras(x+(w>>1),y+h+7,...SILLA.piano);
  const z=Math.max(1,Math.min(4,Math.round(w/14))),m=x+(w>>1);
@@ -1329,6 +1411,7 @@ function drawPersona(p,t){let [c,b]=pies(p.x,p.y);const mk=p.mk||{},walk=p.path&
 
 // dónde se dibuja Daniel: normalmente donde está parado; acostado o escondido se desliza hasta el mueble
 function lugarDaniel(){
+ if(R.bici){const [x,y]=pies(R.x,R.y);R.gvx=x;R.gvy=y;R.gvEx=false;R.sentado='';return{x,y,modo:'bici',dir:R.dir,z:y+(R.dir==='u'||R.dir==='d'?56:1)}}
  const a=R.act,here=!R.path.length,pose=a&&!a.slide&&here?a.pose||'normal':'normal',q=a&&here&&!a.slide&&!R.receta&&!R.hit&&!S.dead?asiento(a):null;let [x,y]=pies(R.x,R.y),modo='';
  if(q){x=q.x;y=q.y;modo=q.modo;R.gvz=q.z}
  else if(pose==='esconderse'&&a.hide){const c=cajaDe(a.hide);x=c.X+Math.round(c.W/2);y=a.hide.id==='sillon'?c.Y+40:c.b-10;modo='oculto';R.gvz=0}
@@ -1346,7 +1429,28 @@ function enMano(t,c,s){
  if(celu)P('rgba(127,227,255,.28)',hx-w/2-3,hy-h+2,w+6,h+6);
  cx.drawImage(sp,Math.round(hx-w/2),hy-h+5,w,h);P(LOOK.daniel.piel,hx-3,hy+3,6,6);
  if(mate)for(let k=0;k<2;k++)P('rgba(245,245,240,.6)',hx-4+k*5+Math.round(Math.sin(t/280+k*2)*2),hy-18-((Math.floor(t/150)+k*4)%9),2,2)}
+// Daniel arriba de la bici. (c,b) = centro de la bici en el piso
+function dibujarBici(L,c,b,dir,ph,t){const sp=spriteOf(R.bici.i),linea=(col,x0,y0,x1,y1,g)=>{const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0),1);for(let k=0;k<=n;k+=2)P(col,Math.round(x0+(x1-x0)*k/n-g/2),Math.round(y0+(y1-y0)*k/n-g/2),g,g)};
+ const bob=Math.round(Math.sin(ph*2));
+ if(dir==='l'||dir==='r'){const m=dir==='l'?-1:1,X=x=>c+m*x,top=b-66;O('rgba(0,0,0,.25)',c-84,b-6,168,10);
+  const hip=[X(-22),b-64+bob],pierna=(a,k1,k2)=>{const px0=-11+Math.cos(a)*9,py=b-20+Math.sin(a)*9,kx=px0+14,ky=(hip[1]+py)/2-5;linea(k1,hip[0],hip[1]+2,X(kx),ky,12);linea(k2,X(kx),ky,X(px0),py-4,10);P(L.zap,X(px0)-(m>0?5:11),py-3,16,6)};
+  pierna(ph+Math.PI,shade(L.pan,-14),shade(L.pan,-14));
+  cx.save();if(m<0){cx.translate(2*c,0);cx.scale(-1,1)}cx.drawImage(sp,c-85,top);cx.restore();
+  for(const q of [-52,52]){const a=ph*1.3;linea('#e8ebee',X(q)-Math.round(Math.cos(a)*24),b-22-Math.round(Math.sin(a)*16),X(q)+Math.round(Math.cos(a)*24),b-22+Math.round(Math.sin(a)*16),2)}
+  // torso inclinado hacia el manubrio
+  const sx=X(-9),sy=b-102+bob;linea(L.ropa,hip[0],hip[1]-5,sx,sy+10,25);linea(L.ropa2,hip[0]-m*4,hip[1]-6,sx-m*4,sy+12,9);pierna(ph,L.pan,L.pan2);
+  linea(L.ropa,sx+m*2,sy+9,X(14),b-74+bob,8);linea(L.piel,X(16),b-73+bob,X(23),b-64,6);
+  cabeza(L,X(-2),b-129+bob,m);return b-134}
+ // de frente o de espaldas: la bici se ve angosta
+ const d=dir==='d'?1:-1,rueda=y=>{P('#1b1b1b',c-4,y-62,8,62);P('#4a4f57',c-1,y-58,2,54);for(let k=0;k<5;k++)P('#3a3f47',c-4,y-60+((k*13+Math.floor(ph*6)*d)%60+60)%60,8,2)},col=R.bici.i.color||'#d23b2f';O('rgba(0,0,0,.25)',c-16,b-70,32,136);
+ const manu=()=>{P('#8a8a8a',c-2,b-46+(d>0?0:-30),4,26);P('#c9ccd1',c-25,b-48+(d>0?0:-30),50,4);P('#1b1b1b',c-29,b-49+(d>0?0:-30),9,6);P('#1b1b1b',c+20,b-49+(d>0?0:-30),9,6)},piernas=()=>{for(const q of [-1,1]){const a=Math.sin(ph+(q>0?Math.PI:0))*6;P(L.pan,c+q*13-6,b-52+bob,12,20);P(L.pan2,c+q*13-6,b-34+bob,11,20+Math.round(a));P(L.zap,c+q*13-7,b-15+Math.round(a),14,6)}};
+ if(d>0){rueda(b-6);P(col,c-3,b-40,6,40);piernas();P(L.ropa,c-16,b-98+bob,32,44);P(L.ropa2,c-14,b-95+bob,12,36);P(L.osc,c+12,b-96+bob,4,42);P(L.det,c-13,b-98+bob,27,3);cabezaFrente(L,c,b-122+bob);rueda(b+58);P(col,c-4,b-22,8,26);manu();for(const q of [-1,1]){linea(L.ropa,c+q*19,b-90+bob,c+q*25,b-60,8);P(L.piel,c+q*25-4,b-56,8,9)}}
+ else{manu();rueda(b-8);P(col,c-3,b-44,6,40);piernas();rueda(b+58);P(col,c-5,b-12,10,4);P('#1b1b1b',c-9,b-56+bob,18,6);for(const q of [-1,1])linea(L.ropa,c+q*19,b-90+bob,c+q*24,b-74,8);P(L.ropa,c-16,b-98+bob,32,44);P(L.ropa2,c-14,b-95+bob,12,36);P(L.osc,c-11,b-98+bob,23,7);P(L.pelo,c-13,b-122+bob,27,21);P(L.pelo,c-10,b-127+bob,21,6);P(L.pelo2,c-8,b-118+bob,3,12);P('#b3261e',c-3,b-2,6,5)}
+ return b-127}
+function cabeza(L,c,s,m){const Q=(k,x,y,w,h)=>P(k,m<0?c-x-w:c+x,s+y,w,h);Q(L.piel2,-4,20,9,6);Q(L.piel,-11,2,23,19);Q(L.piel,-9,21,19,2);Q(L.pelo,-12,-3,25,8);Q(L.pelo,-10,-5,21,3);Q(L.pelo2,-8,-3,11,2);Q(L.pelo,-13,0,11,14);Q(L.pelo,-2,4,8,3);Q(L.piel2,-3,10,4,5);Q(L.pelo,5,8,6,1);Q('#fff',5,10,4,4);Q('#1b1b1b',7,10,3,4);Q(L.piel,12,12,2,4);Q('#b5675a',6,18,5,1)}
+function cabezaFrente(L,c,s){const Q=(k,x,y,w,h)=>P(k,c+x,s+y,w,h);Q(L.piel2,-4,20,9,5);Q(L.piel,-11,2,23,19);Q(L.piel,-9,21,19,2);Q(L.pelo,-12,-3,25,8);Q(L.pelo,-10,-5,21,3);Q(L.pelo2,-8,-3,11,2);Q(L.piel,-13,10,2,6);Q(L.piel,12,10,2,6);Q(L.pelo,-13,0,3,10);Q(L.pelo,11,0,3,10);Q(L.pelo,-10,5,8,2);for(const x of [-7,4]){Q('#fff',x,10,4,4);Q('#1b1b1b',x+1,10,3,4)}Q(L.piel2,0,13,2,3);Q('#b5675a',-3,18,7,1)}
 function drawGuy(t,l){
+ if(l.modo==='bici'){const s=dibujarBici(LOOK.daniel,l.x,l.y,l.dir,R.bici.ph,t);toque('Daniel','andando en bici',l.dir==='l'||l.dir==='r'?[l.x-85,s,170,l.y-s]:[l.x-29,s,58,l.y-s+58]);return}
  const here=!R.path.length,a=R.act,mk=S.mk||{},L=LOOK.daniel;let {x:c,y:b}=l,
   pose=R.receta&&R.receta.fase==='golpes'?R.receta.g.pose:R.hit?'golpear':a&&a.slide?'empujar':here&&a?a.pose||'normal':'normal';
  if(S.dead){[c,b]=centroAcostado(R.x,R.y);acostada(L,c,b,true);if(S.mk)drawMarks(S.mk,c-80,b-38,160,34,7);toque('Daniel','170 cm de alto',[c-85,b-42,170,46]);return}
@@ -1380,7 +1484,7 @@ function draw(t){
  for(const o of OBJ){const c=cajaDe(o),z=c.pared?0:c.b;o._z=z;
   L.push([z,()=>{drawMueble(o,t,e);toque(o.n,c.txt+(stF(o)?' · '+stF(o):''),[c.X,c.Y,c.W,c.H])}])}
  const ocul=privado()?R.receta.o:null;
- for(const i of S.items){if(i.where==='inv'||i===ocul)continue;const q=lugarItem(i);
+ for(const i of S.items){if(i.where==='inv'||i===ocul||(R.bici&&R.bici.i===i))continue;const q=lugarItem(i);
   L.push([i.on?OBJ.find(o=>o.id===i.on)._z+.2+i.sy/1000:q.y+q.h,()=>{drawItemAt(i,q,t);toque(i.n,cmDe(i).join(' × ')+' cm'+(stI(i)?' · '+stI(i):''),[q.x,q.y,q.w,q.h])}])}
  if(!privado()){
   for(const p of personasVivas())L.push([pies(p.x,p.y)[1],()=>drawPersona(p,t)]);
