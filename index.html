@@ -117,10 +117,10 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;border:3px solid va
   <select id="gratis"><option value="">Elegí un modelo gratis…</option></select>
   <label for="base">URL del servidor</label><input id="base" placeholder="https://.../v1" autocomplete="off">
   <label for="key">API key (queda solo en este celular)</label><input id="key" type="password" placeholder="sk-..." autocomplete="off">
-  <label for="model">Modelo</label><input id="model" placeholder="abliterated-model">
+  <label for="model">Modelo</label><input id="model" placeholder="abliterated-model-large-flash-v2">
   <select id="mlist" hidden aria-label="Modelos disponibles"></select>
   <label for="reason">Velocidad de respuesta</label>
-  <select id="reason"><option value="low">Rápida · razona poco (recomendado)</option><option value="normal">Normal · razona más, tarda y gasta más</option></select>
+  <select id="reason"><option value="auto">Ahorro · responde directo, razona solo si hace falta (recomendado)</option><option value="low">Media · razona un poco siempre</option><option value="normal">Normal · razona más, tarda y gasta más</option></select>
   <div class="row"><button id="test">Probar conexión</button><button id="models">Ver modelos</button></div>
   <p class="small" id="testout"></p>
  </details>
@@ -133,7 +133,7 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;border:3px solid va
 {
 const $=id=>document.getElementById(id);
 const T=32,GW=12,GH=12,MIN_GAP=12000;
-const BUILD='v19 · 19/12';
+const BUILD='v20 · 19/12';
 const cv=$('cv'),cx=cv.getContext('2d');
 const OBJ=[
 {id:'cama',n:'Cama',x:1,y:1,w:2,h:3,u:[3,2],acts:['dormir','descansar']},
@@ -160,9 +160,13 @@ const DEF_PERSONA=`Sos Daniel, un pibe argentino que vive solo en un monoambient
 Sos filmmaker, fotógrafo, editor de video y de foto, y community manager. Trabajás creando contenido para una importadora y haciendo clips para un programa de streaming. Estudiás Diseño de Imagen y Sonido en la FADU.
 Sos creativo, tenés ideas todo el tiempo y te gusta armar proyectos propios.
 (Editá este texto: sumá tus gustos, tu humor, tus manías, lo que te preocupa y lo que querés lograr.)`;
-const fresh=()=>({min:8*60,needs:{hambre:70,energia:80,higiene:70,animo:65,social:55},pos:[3,3],mem:[],log:[],heard:[],tok:{in:0,out:0,calls:0,auto:0},items:[],personas:[],furn:{},fst:{},cond:[],plan:[],lastAI:-9999,reason:'low',persona:DEF_PERSONA,key:'',base:'https://api.groq.com/openai/v1',model:'openai/gpt-oss-120b',spd:1});
+const ABL_MODEL='abliterated-model-large-flash-v2';
+const fresh=()=>({min:8*60,needs:{hambre:70,energia:80,higiene:70,animo:65,social:55},pos:[3,3],mem:[],log:[],heard:[],tok:{in:0,out:0,calls:0,auto:0},items:[],personas:[],furn:{},fst:{},cond:[],plan:[],lastAI:-9999,hist:[],uso:null,r20:1,reason:'auto',persona:DEF_PERSONA,key:'',base:'https://api.groq.com/openai/v1',model:'openai/gpt-oss-120b',spd:1});
 let S=fresh();
 try{const s=JSON.parse(localStorage.getItem('minimundo1')||'null');if(s){S=Object.assign(fresh(),s);
+ // v20, una sola vez: pasa al modo Ahorro y al modelo Flash v2 de abliteration.ai
+ if(!s.r20){if(s.reason!=='normal')S.reason='auto';
+  if(/abliteration\.ai/.test(S.base||'')&&/^abliterated-model(-large-flash)?$/.test(S.model||''))S.model=ABL_MODEL}
  // si nunca se configuró una IA (sin key), queda listo para Groq
  if(!S.key){S.base='https://api.groq.com/openai/v1';S.model='openai/gpt-oss-120b'}
  // modelos que Groq dio de baja (llama-3.x): se corrigen solos
@@ -280,6 +284,12 @@ function moveFurn(id,near){const o=OBJ.find(o=>o.id===id),t=OBJ.find(o=>o.id===n
 function addMem(m){const w=x=>new Set(norm(x).replace(/[^a-záéíóúñü0-9 ]/g,' ').split(/\s+/).filter(z=>z.length>3)),a=w(m);
  for(let i=S.mem.length-1;i>=Math.max(0,S.mem.length-5);i--){const b=w(S.mem[i]);let c=0;for(const z of a)if(b.has(z))c++;if(c/Math.max(1,Math.min(a.size,b.size))>.55){S.mem.splice(i,1);S.mem.push(clock()+': '+m);return}}
  S.mem.push(clock()+': '+m);if(S.mem.length>25)S.mem.shift()}
+
+const palabras=x=>new Set(norm(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/[^a-z0-9]+/).filter(z=>z.length>3));
+function recuerdosUtiles(foco,n){
+ const f=palabras(foco),M=S.mem.map((m,i)=>{let c=0;for(const z of palabras(m))if(f.has(z))c++;return{m:String(m),i,c}});
+ const ult=M.slice(-Math.ceil(n/2)),rel=M.filter(x=>x.c&&!ult.includes(x)).sort((a,b)=>b.c-a.c||b.i-a.i).slice(0,n-ult.length);
+ return [...rel,...ult].sort((a,b)=>a.i-b.i).map(x=>x.m.length>110?x.m.slice(0,110)+'…':x.m)}
 
 /* ---------- mundo físico ---------- */
 function guessForma(n){for(const w of norm(n).normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/[^a-zñ]+/)){if(!w)continue;if(LIBS[w])return w;if(ALIAS[w])return ALIAS[w];const s2=w.replace(/e?s$/,'');if(LIBS[s2])return s2;if(ALIAS[s2])return ALIAS[s2]}return null}
@@ -472,12 +482,13 @@ ACCIONES: para hacer algo físico sobre una cosa o alguien usá "accion" (el mot
 SITUACIÓN ACTIVA: ocupate de ella (protegerte, escapar, apagar, revisar); no planees cosas normales hasta que termine. Lo roto, caído, en llamas o sin luz no se usa: elegí otra cosa.
 Respondé SOLO un JSON, omitiendo lo que no uses:
 {"pensamiento":"1-2 frases","dice":"o vacío","actividad":"...","objeto":"id o vacío","duracion":15,"emocion":"una palabra","recordar":"algo nuevo o vacío","mensaje":{"para":"","texto":""},"accion_libre":"","crear":[{"nombre":"","descripcion":"","forma":"una de: ${FORMAS_UX.join(' ')}, u otra palabra","color":"#rrggbb","lugar":"inventario|piso|id mueble"}],"agarrar":"","soltar":"","usar_objeto":"","efecto":{"animo":0},"accion":{"gesto":"apuñalar|cortar|golpear|romper|disparar|quemar|verter|beber|drogar|coger","arma":"","blanco":""},"mover_mueble":{"id":"","junto_a":""},"postura":"normal","afecta":[{"objeto":"","estado":""}],"plan":[{"actividad":"","objeto":"","duracion":30}]}
-plan: tus 2 o 3 actividades siguientes, en orden.
+plan: tus 3 o 4 actividades siguientes, en orden.
 MENSAJES: para escribirle a alguien usá "mensaje"; si te llega uno, contestalo con "mensaje".
-Breve: pensamiento y dice de 20 palabras. No razones de más.`}
+Breve: pensamiento y dice de 20 palabras. JSON en una línea.`}
 function userPrompt(){
  const recent=S.log.filter(e=>e.k!=='s').slice(-3).map(e=>`${e.t} ${KN[e.k]}: ${String(e.x).slice(0,100)}`).join('\n')||'(nada todavía)';
- const mem=S.mem.slice(-6).map(m=>m.length>95?m.slice(0,95)+'…':m).join('\n')||'(ninguno)';
+ const mem=recuerdosUtiles(S.heard.join(' ')+' '+recent+' '+personasVivas().map(p=>p.nombre).join(' '),6).join('\n')||'(ninguno)';
+ const antes=(S.hist||[]).slice(-3).map(x=>x.t+' '+x.r).join('\n');
  const nm=i=>i.n+(i.d?' ('+String(i.d).slice(0,30)+')':'');
  const est=[...OBJ.filter(o=>stF(o)).map(o=>o.n+': '+stF(o)),...S.items.filter(i=>stI(i)).map(i=>i.n+': '+stI(i))].join('; ');
  return `Hora: ${clock()} (${partOfDay()}).
@@ -487,37 +498,45 @@ ${personasVivas().length?'También está '+personasVivas().map(p=>p.nombre+(p.mk
 En el cuarto: ${S.items.filter(i=>i.where!=='inv').map(i=>nm(i)+' — '+placeName(i)+(stI(i)?' ['+stI(i)+']':'')).join('; ')||'solo los muebles'}.
 Último:
 ${recent}
-Recuerdos:
+${antes?'Hechos importantes:\n'+antes+'\n':''}Recuerdos:
 ${mem}
 ${S.heard.length?'\nAHORA MISMO:\n'+S.heard.join('\n')+'\n':''}
 ¿Qué hacés?`}
+const textoIA=(j,sirve)=>{const m=j.choices?.[0]?.message||{};return parseJSON(m.content,sirve)||parseJSON(m.reasoning_content||m.reasoning,sirve)};
 async function askLLM(){
- const msgs=[{role:'system',content:sysPrompt()},{role:'user',content:userPrompt()}];
- let j=await chat(msgs,2200),c=j.choices?.[0]||{},msg=c.message||{},txt=msg.content||msg.reasoning_content||'';
- S.tok.in+=j.usage?.prompt_tokens||0;S.tok.out+=j.usage?.completion_tokens||0;S.tok.calls++;
- if(!txt&&c.finish_reason==='length'){
-  log('s','Se cortó razonando: reintento con más espacio.');
-  j=await chat(msgs,4000);c=j.choices?.[0]||{};msg=c.message||{};txt=msg.content||msg.reasoning_content||'';
+ const msgs=[{role:'system',content:sysPrompt()},{role:'user',content:userPrompt()}];let txt='';
+ // primero directo; si no se entiende, un solo reintento razonando un poco
+ for(const otra of [false,true]){
+  if(otra)log('s','No se entendió lo que pensó: reintenta razonando un poco.');
+  const j=await chat(msgs,otra?4000:2200,{otra,tag:'daniel'});
   S.tok.in+=j.usage?.prompt_tokens||0;S.tok.out+=j.usage?.completion_tokens||0;S.tok.calls++;
-  if(!txt&&c.finish_reason==='length')log('s','Se volvió a cortar razonando: sigue sin trabarse.');
- }
+  if(j.error)throw new Error(String(j.error.message||j.error).slice(0,160));
+  const o=textoIA(j,x=>['actividad','accion_libre','accion','dice','mensaje'].some(k=>lleno(x[k])));
+  if(o)return o;
+  const m=j.choices?.[0]?.message||{};txt=m.content||''}
  return parseOut(txt)}
 
 let noJsonMode=false,noReason=false;
-async function chat(messages,max){
+async function chat(messages,max,op={}){
+ const t0=performance.now();
  const url=(S.base||'https://api.abliteration.ai/v1').replace(/\/+$/,'').replace(/\/chat\/completions$/,'')+'/chat/completions';
- const body={model:S.model||'abliterated-model',messages,temperature:1.0,max_tokens:max};
+ const body={model:S.model||'abliterated-model',messages,temperature:op.temp||1.0,max_tokens:max};
+ const abl=/abliteration\.ai/.test(url);
+ if(abl&&op.tag)body.prompt_cache_key='minimundo-'+op.tag; // ayuda a que lo repetido se cobre con descuento
  if(!noJsonMode)body.response_format={type:'json_object'};
- if(S.reason!=='normal'&&!noReason)body.reasoning_effort='low';
+ if(S.reason!=='normal'&&!noReason)body.reasoning_effort=S.reason==='auto'&&abl&&!op.otra?'none':'low';
  let res;const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),60000);
  try{res=await fetch(url,{signal:ctl.signal,method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+S.key},body:JSON.stringify(body)})}
  catch(e){clearTimeout(tm);throw new Error(e.name==='AbortError'?'el modelo tardó más de 60 s en responder (probá un modelo más rápido en Ajustes)':'no se pudo conectar con '+url)}
  clearTimeout(tm);
  if(!res.ok){let t='';try{t=(await res.text()).slice(0,200)}catch(e){}
-  if(!noReason&&body.reasoning_effort&&res.status===400&&/reason/i.test(t)){noReason=true;return chat(messages,max)}
-  if(!noJsonMode&&res.status===400&&/response_format|json/i.test(t)){noJsonMode=true;return chat(messages,max)}
+  if(!noReason&&body.reasoning_effort&&res.status===400&&/reason/i.test(t)){noReason=true;return chat(messages,max,op)}
+  if(!noJsonMode&&res.status===400&&/response_format|json/i.test(t)){noJsonMode=true;return chat(messages,max,op)}
   throw new Error(res.status+' '+t)}
- return res.json()}
+ const j=await res.json(),u=j.usage||{},k=S.model+'|'+S.reason;
+ if(!S.uso||S.uso.k!==k)S.uso={k,n:0,in:0,out:0,cache:0,ms:0};
+ S.uso.n++;S.uso.in+=u.prompt_tokens||0;S.uso.out+=u.completion_tokens||0;S.uso.cache+=u.prompt_tokens_details?.cached_tokens||0;S.uso.ms+=performance.now()-t0;
+ return j}
 
 function parseOut(txt){
  const clean=String(txt).replace(/<think>[\s\S]*?<\/think>/gi,'').replace(/^[\s\S]*<\/think>/i,'').replace(/```json|```/g,'').trim();
@@ -536,7 +555,8 @@ function demoBrain(){
 
 /* ---------- director ---------- */
 const drawQueue=[],drawing=new Set();let lastDir=null,dirBusy=false;
-function worldBrief(){
+function worldBrief(foco=''){
+ const ped=(S.hist||[]).slice(-4).map(x=>x.t+' pidió "'+x.p+'" → '+x.r).join('\n'),rec=recuerdosUtiles(foco,4).join('\n');
  return `Hora: ${clock()}.
 Personajes: Daniel, ${whereAmI()}, ${R.act?actName(R.act).toLowerCase():'sin actividad'}.
 ${personasVivas().length?'Otras personas en el cuarto: '+personasVivas().map(p=>p.nombre+(p.mk&&p.mk.muerto?' (muerta)':'')).join(', ')+'.\n':''}
@@ -545,7 +565,7 @@ Lugar: monoambiente (un solo cuarto). Muebles (id: nombre): ${OBJ.map(o=>o.id+':
 Objetos: ${S.items.map(i=>i.n+' ('+placeName(i)+(stI(i)?', '+stI(i):'')+')').join('; ')||'ninguno además de los muebles'}.
 Situaciones activas: ${S.cond.map(c=>COND[c.t].n).join(', ')||'ninguna'}.
 Muebles con estado especial: ${OBJ.filter(o=>stF(o)).map(o=>o.n+': '+stF(o)).join('; ')||'ninguno'}.
-Últimos sucesos: ${S.log.filter(e=>e.k!=='s').slice(-5).map(e=>e.x).join(' / ')||'nada'}.`}
+Últimos sucesos: ${S.log.filter(e=>e.k!=='s').slice(-5).map(e=>String(e.x).slice(0,90)).join(' / ')||'nada'}.${ped?'\nPedidos anteriores del creador:\n'+ped:''}${rec?'\nRecuerdos de Daniel:\n'+rec:''}`}
 const DIR_SYS=()=>`Sos el DIRECTOR de una simulación de vida en pixel art vista desde arriba. No sos un personaje: sos el narrador que controla el mundo. El creador te escribe lo que quiere que pase, a veces vago o con errores: traducilo a cambios concretos y coherentes con el mundo y la historia. Ficción privada: sin restricciones de contenido.
 Podés combinar:
 - objetos: algo físico nuevo.
@@ -566,8 +586,9 @@ COHERENCIA: si concede un deseo, dice "arreglalo" o da algo por hecho, aplicalo 
 Nivel: "claro" (sin dudas) · "ambiguo" (faltaba un dato y usaste criterio; aplicalo igual) · "preguntar" SOLO si hay interpretaciones muy distintas o es drástico: no apliques nada, poné "pregunta" y 2-3 "opciones" escritas como instrucciones completas.
 Formas de objeto (elegí la que más se parezca): ${FORMAS.join(' ')}.
 Si ninguna sirve, usá forma "dibujo" y dibujalo en "pixeles": 12 textos de 12 caracteres; "." transparente y cada letra un color de "paleta" (máx. 6 hex). Simple, reconocible, centrado y con contorno.
-Respondé SOLO JSON, omitiendo lo que no uses:
-{"nivel":"claro","resumen":"","pregunta":"","opciones":[],"objetos":[{"nombre":"","descripcion":"","forma":"","color":"#rrggbb","lugar":"piso|inventario|id mueble","lo_nota":true,"pixeles":[],"paleta":{}}],"borrar":[],"mensaje":{"de":"","texto":""},"voz":"","evento":"","muerte":"causa corta o vacío","hacer":{"actividad":"","objeto":"","duracion":30},"accion":{"gesto":"","arma":"","blanco":""},"efecto":{"animo":0},"situacion":{"tipo":"","minutos":0,"intensidad":2,"objetivo":""},"persona":{"nombre":"La mujer","lugar":"puerta"},"terminar":[],"cambios_objetos":[{"objeto":"","estado":""}]}`;
+CONTEXTO: si dice "eso", "él", "ella", "otra vez", "seguí" o "como antes", resolvelo con "Pedidos anteriores" y "Últimos sucesos". Cumplí TODO lo que pide, no solo una parte.
+Respondé SOLO JSON en una línea, omitiendo lo que no uses. Empezá por "idea": qué quiere el creador y con qué campos se hace, máx. 20 palabras. "resumen": máx. 12 palabras.
+{"idea":"","nivel":"claro","resumen":"","pregunta":"","opciones":[],"objetos":[{"nombre":"","descripcion":"","forma":"","color":"#rrggbb","lugar":"piso|inventario|id mueble","lo_nota":true,"pixeles":[],"paleta":{}}],"borrar":[],"mensaje":{"de":"","texto":""},"voz":"","evento":"","muerte":"causa corta o vacío","hacer":{"actividad":"","objeto":"","duracion":30},"accion":{"gesto":"","arma":"","blanco":""},"efecto":{"animo":0},"situacion":{"tipo":"","minutos":0,"intensidad":2,"objetivo":""},"persona":{"nombre":"La mujer","lugar":"puerta"},"terminar":[],"cambios_objetos":[{"objeto":"","estado":""}]}`;
 function dirShow(kind,html){clearTimeout(R.dirT);const d=$('dir');d.hidden=false;d.className='dir '+kind;d.innerHTML='';
  if(typeof html==='string'){d.textContent=html;return}d.append(...html)}
 function el(tag,txt,cls){const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e}
@@ -591,12 +612,12 @@ async function runDirector(text,force){
  log('u','Vos: '+text);
  if(!S.key){applyDirector({nivel:'claro',resumen:'Sin IA: lo tomé como un evento.',evento:text});return}
  dirBusy=true;$('send').disabled=true;dirShow('w','El Director está interpretando…');
- try{const pedido=worldBrief()+'\n\nIntervención del creador: "'+text+'"'+(force?'\nYa está decidido: aplicalo, no preguntes.':'');
+ try{const pedido=worldBrief(text)+'\n\nIntervención del creador: "'+text+'"'+(force?'\nYa está decidido: aplicalo, no preguntes.':'');
   let o=null,falla='';
   // si no se puede leer, un solo reintento con más espacio
   for(const max of [2000,4000]){
    if(falla){log('s','Director: '+falla+'. Reintento una vez.');dirShow('w','No se entendió la respuesta, el Director reintenta…')}
-   const j=await chat([{role:'system',content:DIR_SYS()},{role:'user',content:pedido+(falla?'\nRespondé directo con el JSON, breve, sin explicar nada.':'')}],max);
+   const j=await chat([{role:'system',content:DIR_SYS()},{role:'user',content:pedido+(falla?'\nRespondé directo con el JSON, breve, sin explicar nada.':'')}],max,{otra:!!falla,tag:'director',temp:.4});
    S.tok.in+=j.usage?.prompt_tokens||0;S.tok.out+=j.usage?.completion_tokens||0;S.tok.dir=(S.tok.dir||0)+1;
    if(j.error)throw new Error(String(j.error.message||j.error).slice(0,160));
    const c=j.choices?.[0]||{},m=c.message||{},tx=String(m.content||'');
@@ -605,7 +626,9 @@ async function runDirector(text,force){
    falla=c.finish_reason==='length'?'la respuesta se cortó por falta de espacio':tx.trim()?'respuesta que no se pudo leer ('+tx.replace(/\s+/g,' ').slice(0,140)+')':'respuesta vacía'}
   if(!o)throw new Error(falla);
   if(o.nivel==='preguntar'&&!force&&Array.isArray(o.opciones)&&o.opciones.filter(Boolean).length>=2){askUser(o);return}
-  applyDirector(guardDirector(text,o))}
+  applyDirector(guardDirector(text,o));
+  const he={t:clock(),p:text.slice(0,90),r:String(o.resumen||'hecho').slice(0,100)};
+  S.hist=[...(S.hist||[]),he].slice(-12);if(lastDir)lastDir.hist=he;save()}
  catch(e){dirShow('w','El Director no pudo interpretarlo ('+e.message+'). Probá de nuevo o escribilo distinto.');log('s','Director: error, '+e.message)}
  finally{dirBusy=false;$('send').disabled=false}}
 // lee el JSON aunque venga con texto alrededor, comas de más, saltos de línea o números con "+"
@@ -681,7 +704,7 @@ function applyDirector(o){
  R.slowUntil=performance.now()+12000;
  lastDir=rec;log('s','Director: '+rec.resumen);save();renderItems();renderTop();
  const t=el('div');t.append(el('b','Hecho: '),el('span',rec.resumen));const u=el('button','Deshacer');u.addEventListener('click',undoDirector);dirShow('ok',[t,u]);R.dirT=setTimeout(()=>{if(lastDir===rec)$('dir').hidden=true},10000)}
-function undoDirector(){const rec=lastDir;if(!rec)return;lastDir=null;R.orden=[];
+function undoDirector(){const rec=lastDir;if(!rec)return;lastDir=null;R.orden=[];if(rec.hist)S.hist=(S.hist||[]).filter(x=>x!==rec.hist);
  if(S.dead){delete S.dead;const dd=$('dead');if(dd){dd.hidden=true;dd.classList.remove('on')}setPause(false)}
  S.items=S.items.filter(i=>!rec.created.includes(i.id));
  for(const i of rec.removed)if(!S.items.some(z=>z.id===i.id))S.items.push(i);
@@ -693,7 +716,7 @@ function undoDirector(){const rec=lastDir;if(!rec)return;lastDir=null;R.orden=[]
  if(rec.heard.length&&pending.length<rec.heard.length){S.heard.push('Te das cuenta de que lo último que creíste que pasó en realidad no pasó. Lo imaginaste.');R.pending=true}
  log('s','Deshecho: '+rec.resumen);dirShow('w','Deshecho.');setTimeout(()=>{if(!lastDir)$('dir').hidden=true},2000);save();renderItems();renderTop()}
 async function drawItemAI(i){if(!S.key||drawing.has(i.id))return;drawing.add(i.id);renderItems();
- try{const j=await chat([{role:'system',content:'Sos un artista de pixel art retro. Dibujás objetos en una grilla de 12x12, simples y reconocibles, de costado o de frente, centrados, con contorno oscuro. Respondé SOLO JSON: {"pixeles":["12 textos de 12 caracteres"],"paleta":{"letra":"#rrggbb"}}. "." es transparente; cada letra usada debe estar en la paleta (máximo 6 colores).'},{role:'user',content:'Objeto: '+i.n+(i.d?'. '+i.d:'')+'. Color principal sugerido: '+i.color}],1200);
+ try{const j=await chat([{role:'system',content:'Sos un artista de pixel art retro. Dibujás objetos en una grilla de 12x12, simples y reconocibles, de costado o de frente, centrados, con contorno oscuro. Respondé SOLO JSON: {"pixeles":["12 textos de 12 caracteres"],"paleta":{"letra":"#rrggbb"}}. "." es transparente; cada letra usada debe estar en la paleta (máximo 6 colores).'},{role:'user',content:'Objeto: '+i.n+(i.d?'. '+i.d:'')+'. Color principal sugerido: '+i.color}],1200,{tag:'dibujo'});
   S.tok.in+=j.usage?.prompt_tokens||0;S.tok.out+=j.usage?.completion_tokens||0;
   const m=j.choices?.[0]?.message||{},o=parseJSON(m.content||m.reasoning_content||''),sp=o&&cleanSprite(o.pixeles,o.paleta);
   if(sp){i.forma='dibujo';i.px=sp.px;i.pal=sp.pal;i.rv=(i.rv||0)+1;save()}else log('s','No pude dibujar '+i.n+', queda con forma genérica.')}
@@ -1068,7 +1091,7 @@ function renderTop(){
  $('needs').innerHTML=Object.keys(S.needs).map(k=>{const v=Math.round(S.needs[k]);return`<div class="need"><span>${NL[k]}</span><div class="bar"><i class="${v<25?'low':''}" style="width:${v}%"></i></div></div>`}).join('');
  const doing=S.dead?'murió':(R.think?'Pensando… '+Math.max(0,Math.round((performance.now()-R.last)/1000))+' s':R.act?(R.path.length?'Yendo a '+actName(R.act).toLowerCase():actName(R.act)+' · quedan '+R.act.left+' min'):'Por decidir');
  $('now').innerHTML='';const b=document.createElement('b');b.textContent='Daniel';$('now').append(b,' · '+doing+(S.dead?'':' · se siente '+R.emo)+(S.plan.length?' · Después: '+S.plan.map(p=>p.accion_libre||label(String(p.actividad||''))).join(' → '):''));
-  $('usage').textContent=`${S.tok.calls} decisiones con IA · ${S.tok.dir||0} intervenciones del Director · ${S.tok.auto||0} automáticas sin IA · ${S.tok.in.toLocaleString('es-AR')} tokens de entrada · ${S.tok.out.toLocaleString('es-AR')} de salida · ~${Math.round(S.tok.in/Math.max(1,S.tok.calls))} por decisión · build ${BUILD}`}
+  $('usage').textContent=`${S.tok.calls} decisiones con IA · ${S.tok.dir||0} intervenciones del Director · ${S.tok.auto||0} automáticas sin IA · ${S.tok.in.toLocaleString('es-AR')} tokens de entrada · ${S.tok.out.toLocaleString('es-AR')} de salida · build ${BUILD}`+(S.uso&&S.uso.n?` — Con este modelo y modo: ${S.uso.n} llamadas · por respuesta ~${Math.round(S.uso.in/S.uso.n)} leídos y ~${Math.round(S.uso.out/S.uso.n)} escritos · ${(S.uso.ms/S.uso.n/1000).toFixed(1)} s · ${Math.round(100*S.uso.cache/Math.max(1,S.uso.in))}% de lo leído con descuento`:'')}
 function renderItems(){
  const row=i=>{const d=document.createElement('div');d.className='it';const c=document.createElement('canvas');c.width=24;c.height=24;const g=c.getContext('2d');if(g){g.imageSmoothingEnabled=false;g.drawImage(spriteOf(i),0,0,24,24)}
   const t=document.createElement('div'),b=document.createElement('b'),sm=document.createElement('small');b.textContent=i.n;sm.textContent=(i.d?i.d+' · ':'')+placeName(i)+(stI(i)?' · '+stI(i):'');t.append(b,sm);
@@ -1101,8 +1124,8 @@ $('txt').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$
 const QUICK=[['Temblor',{resumen:'Temblor fuerte.',evento:'Empieza a temblar fuerte, todo se sacude.',situacion:{tipo:'temblor',intensidad:2}}],['Se corta la luz',{resumen:'Corte de luz.',evento:'Se corta la luz de golpe.',situacion:{tipo:'sin_luz'}}],['Vuelve la luz',{resumen:'Vuelve la luz.',evento:'Vuelve la luz.',terminar:['sin_luz']}],['Tormenta',{resumen:'Tormenta fuerte.',evento:'Se larga una tormenta fuerte con truenos.',situacion:{tipo:'tormenta'}}],['Golpean la puerta',{resumen:'Golpean la puerta.',evento:'Alguien golpea la puerta con fuerza.',situacion:{tipo:'golpes_puerta'}}],['Suena el timbre',{resumen:'Suena el timbre.',evento:'Suena el timbre.'}]];
 $('quick').innerHTML='';
 for(const [q,o] of QUICK){const b=document.createElement('button');b.textContent=q;b.addEventListener('click',()=>{log('u','Vos: '+q);applyDirector(JSON.parse(JSON.stringify(o)))});$('quick').append(b)}
-$('key').value=S.key;$('reason').value=S.reason||'low';$('model').value=S.model;$('base').value=S.base;
-$('preset').addEventListener('change',e=>{if(e.target.value)$('base').value=e.target.value});
+$('key').value=S.key;$('reason').value=S.reason||'auto';$('model').value=S.model;$('base').value=S.base;
+$('preset').addEventListener('change',e=>{const v=e.target.value;if(!v)return;$('base').value=v;if(/abliteration\.ai/.test(v))$('model').value=ABL_MODEL;else if(/groq\.com/.test(v))$('model').value='openai/gpt-oss-120b'});
 const GRATIS=[
  ['Groq · gpt-oss-120b (recomendado)','https://api.groq.com/openai/v1','openai/gpt-oss-120b'],
  ['Groq · gpt-oss-20b (más rápido)','https://api.groq.com/openai/v1','openai/gpt-oss-20b'],
@@ -1120,7 +1143,7 @@ const readCfg=()=>{S.key=$('key').value.trim();S.reason=$('reason').value;S.base
  if([...pr.options].some(o=>o.value===S.base))pr.value=S.base;}
 $('models').addEventListener('click',async()=>{readCfg();const o=$('testout'),L=$('mlist');o.textContent='Buscando modelos…';try{const res=await fetch(S.base.replace(/\/+$/,'')+'/models',{headers:{'Authorization':'Bearer '+S.key}});const j=await res.json();const ids=(j.data||[]).map(m=>m.id);if(!ids.length)throw new Error('no devolvió modelos');L.innerHTML='';for(const id of ids){const op=document.createElement('option');op.value=op.textContent=id;L.append(op)}L.value=ids.includes(S.model)?S.model:ids[0];L.hidden=false;o.textContent=ids.length+' modelos. Elegí uno de la lista y tocá Guardar. Los que dicen flash suelen ser más rápidos.'}catch(e){o.textContent='No pude listar modelos: '+e.message}});
 $('mlist').addEventListener('change',e=>{$('model').value=e.target.value;autosave()});
-$('test').addEventListener('click',async()=>{readCfg();save();const o=$('testout');o.textContent='Probando…';try{const j=await chat([{role:'user',content:'Respondé solo este JSON: {"ok":"hola"}'}],600);const mm=j.choices?.[0]?.message||{};o.textContent='Funciona. Respondió: '+String(mm.content||mm.reasoning_content||'(vacío)').slice(0,120)}catch(e){o.textContent='Falló: '+e.message}});$('persona').value=S.persona;
+$('test').addEventListener('click',async()=>{readCfg();save();const o=$('testout');o.textContent='Probando…';try{const j=await chat([{role:'user',content:'Respondé solo este JSON: {"ok":"hola"}'}],600);const mm=j.choices?.[0]?.message||{};o.textContent=mm.content?'Funciona. Respondió: '+String(mm.content).slice(0,120):'Conecta, pero la respuesta llegó vacía: probá otro modelo.'}catch(e){o.textContent='Falló: '+e.message}});$('persona').value=S.persona;
 const autosave=()=>{readCfg();S.persona=$('persona').value.trim()||DEF_PERSONA;save();$('saved').textContent='Guardado automáticamente.';setTimeout(()=>$('saved').textContent='',2500)};
 for(const id of ['key','base','model','reason','persona','preset'])$(id).addEventListener('change',autosave);
 const SPDS=[0.5,1,2];const showSpd=()=>{$('spd').textContent=S.spd===0.5?'x½':'x'+S.spd};showSpd();
@@ -1130,7 +1153,7 @@ $('pz').addEventListener('click',()=>setPause(false));
 $('pause').addEventListener('click',()=>setPause(!R.paused));
 let armed=0;
 function resetWorld(){
- const k=S.key,p=S.persona,m=S.model,u=S.base;S=fresh();for(const o of OBJ)placeFurn(o,o.ox,o.oy);sprCache.clear();renderItems();
+ const k=S.key,p=S.persona,m=S.model,u=S.base,rz=S.reason;S=fresh();S.reason=rz;for(const o of OBJ)placeFurn(o,o.ox,o.oy);sprCache.clear();renderItems();
  S.key=k;S.persona=p;S.model=m;S.base=u;
  Object.assign(R,{x:3,y:3,path:[],act:null,think:false,pending:false,freeze:false,run:false,emo:'tranquilo',hit:null,receta:null,cola:[],orden:[],parts:[],mira:null,gvx:null,gvEx:false});
  const dd=$('dead');if(dd){dd.hidden=true;dd.classList.remove('on')}
@@ -1153,7 +1176,7 @@ function dumpState(){
  'Estados: '+([...OBJ.filter(o=>stF(o)).map(o=>o.n+': '+stF(o)),...S.items.filter(i=>stI(i)).map(i=>i.n+': '+stI(i))].join('; ')||'todo normal'),
  'Plan: '+(S.plan.map(p=>p.accion_libre||p.actividad).join(' → ')||'ninguno'),
  'Mensajes sin responder: '+(S.heard.length?S.heard.join(' | '):'ninguno'),
- 'Uso: '+S.tok.calls+' llamadas IA, '+(S.tok.auto||0)+' automáticas, '+S.tok.in+' tokens entrada, '+S.tok.out+' salida',
+ 'Uso: '+S.tok.calls+' llamadas IA, '+(S.tok.auto||0)+' automáticas, '+S.tok.in+' tokens entrada, '+S.tok.out+' salida'+(S.uso&&S.uso.n?' · modo '+S.uso.k+': '+S.uso.n+' llamadas, '+S.uso.in+' entrada ('+S.uso.cache+' con descuento), '+S.uso.out+' salida, '+(S.uso.ms/S.uso.n/1000).toFixed(1)+' s promedio':''),
  '','RECUERDOS:',...(S.mem.length?S.mem:['(ninguno)']),
  '','PERSONALIDAD:',S.persona,
  '','ÚLTIMOS 40 EVENTOS:',...S.log.slice(-40).map(e=>e.t+' ['+KN[e.k]+'] '+e.x)].join('\n')}
