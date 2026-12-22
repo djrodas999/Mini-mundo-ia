@@ -166,7 +166,7 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;border:3px solid va
 const $=id=>document.getElementById(id);
 // 1 píxel = 1 cm. Un casillero mide 60 x 60 cm; la pared, 250 cm de alto (125 px). OY lleva la fila de casilleros al dibujo.
 const T=60,GW=12,GH=12,MIN_GAP=12000,PARED=125,OY=PARED-T,VW=GW*T,VH=GH*T+OY;
-const BUILD='v33 · 21/12';
+const BUILD='v34 · 21/12';
 // cv es el cuarto entero, dibujado aparte; pan es lo que se ve por la cámara
 const mundo=document.createElement('canvas');mundo.width=VW;mundo.height=VH;
 const cv=mundo,cx=cv.getContext('2d'),pan=$('cv'),px=pan.getContext('2d');
@@ -193,7 +193,7 @@ QUÉ QUERÉS: filmar un corto propio y vivir de tus ideas.
 CÓMO HABLÁS: corto y concreto, sobre lo que tenés enfrente. "Boludo", "posta", "ni en pedo". Puteás cuando te asustás. A veces contestás con una palabra. Nunca frases de póster ni de narrador.
 CUANDO PASA ALGO GRAVE dejás todo. Primero tu pellejo, después la gente y los animales que querés. Si te lastiman te queda la bronca y te podés pasar de rosca; después te cae la ficha y te pesa.`;
 const ABL_MODEL='abliterated-model-large-flash-v2',ABL_BASE='https://api.abliteration.ai/v1';
-const fresh=()=>({min:8*60,needs:{hambre:70,energia:80,higiene:70,animo:65,social:55},pos:[3,3],mem:[],log:[],heard:[],tok:{in:0,out:0,calls:0,auto:0},items:[],personas:[],animales:[],idos:[],furn:{},fst:{},cond:[],plan:[],lastAI:-9999,hist:[],uso:null,porc:8,pedido:null,copiaDia:0,salud:100,etapa:0,desm:0,desmP:0,curado:-999,inst:0,sinDelivery:0,barras:0,metas:[],humor:60,humorPor:'',humorMin:0,hitos:[],fichas:{},diario:[],hoy:[],frases:[],noche:0,sangre:[],trozos:[],her:[],falta:null,salp:0,r20:1,reason:'auto',persona:DEF_PERSONA,key:'',base:ABL_BASE,model:ABL_MODEL,spd:1});
+const fresh=()=>({min:8*60,needs:{hambre:70,energia:80,higiene:70,animo:65,social:55},pos:[3,3],mem:[],log:[],heard:[],tok:{in:0,out:0,calls:0,auto:0},items:[],personas:[],animales:[],idos:[],furn:{},fst:{},cond:[],plan:[],lastAI:-9999,hist:[],uso:null,porc:8,pedido:null,copiaDia:0,salud:100,etapa:0,desm:0,desmP:0,curado:-999,inst:0,sinDelivery:0,barras:0,metas:[],humor:60,humorPor:'',humorMin:0,hitos:[],fichas:{},diario:[],hoy:[],frases:[],noche:0,sangre:[],trozos:[],her:[],falta:null,roto:null,sangra:0,salp:0,r20:1,reason:'auto',persona:DEF_PERSONA,key:'',base:ABL_BASE,model:ABL_MODEL,spd:1});
 let S=fresh(),guardadaVieja=null; // guardadaVieja: la partida tal como estaba antes de pasar a la v29
 try{const s=JSON.parse(localStorage.getItem('minimundo1')||'null');if(s){S=Object.assign(fresh(),s);if(s.porc==null&&s.items)guardadaVieja=JSON.parse(JSON.stringify(s));
  // v20, una sola vez: pasa al modo Ahorro y al modelo Flash v2 de abliteration.ai
@@ -592,6 +592,89 @@ try{const mk=m=>{const q=/Día (\d+) (\d{2}):(\d{2})/.exec(String(m));return q?(
  if(Array.isArray(S.mem))S.mem.sort((a,b)=>mk(a)-mk(b))}catch(e){}
 const FRAGIL=['vaso','botella','taza','plato','foto','notebook','celular','radio','frasco','reloj','linterna','anillo'];
 
+// CLASES — Qué es cada cosa, de lo general a lo particular: cada una hereda lo de su clase y solo dice en qué es distinta
+/* "de" = de qué clase viene. Lo que no dice, lo hereda.
+   Armas: gesto · dano según dónde pega (c cabeza, t torso, m pata/brazo/cola) · corta / quiebra = chance de arrancar o quebrar lo que pega
+          deja = la herida que queda · comodo = a cuántos casilleros se para · alcance · punteria · abre = desde qué distancia se abren los perdigones · dos = usa las dos manos
+   Actividades: calma = baja la guardia (con un peligro cerca no se hace) · vigila = se puede hacer parado, mirando el peligro */
+const CLASES={
+ 'cosa':{},
+ // seres vivos
+ 'ser vivo':{de:'cosa',vive:1},'persona':{de:'ser vivo',manos:2,patas:2},'animal':{de:'ser vivo',patas:0},
+ 'cuadrupedo':{de:'animal',patas:4},'felino':{de:'cuadrupedo',caza:1},'canino':{de:'cuadrupedo',caza:1},'oso':{de:'cuadrupedo',caza:1},'ave':{de:'animal',patas:2},'reptil':{de:'animal',patas:4},'pez':{de:'animal'},'serpiente':{de:'animal'},'insecto':{de:'animal'},
+ // armas
+ 'arma':{de:'cosa',gesto:'golpear',comodo:1.7,alcance:1.7,punteria:1,corta:0,quiebra:0,deja:'golpe'},
+ 'arma de golpe':{de:'arma',gesto:'golpear',quiebra:.55,deja:'golpe'},
+ 'arma de punta':{de:'arma',gesto:'apuñalar',deja:'corte'},
+ 'arma de filo':{de:'arma',gesto:'cortar',corta:.5,deja:'corte'},
+ 'hacha':{de:'arma de filo',gesto:'golpear',corta:.7,dos:1},
+ 'motosierra':{de:'arma de filo',corta:.9,dos:1},
+ 'arma de fuego':{de:'arma',gesto:'disparar',comodo:4.5,alcance:9,punteria:.92,dano:{c:120,t:58,m:28},deja:'hueco',retroceso:3,ruido:1},
+ 'pistola':{de:'arma de fuego'},
+ 'rifle':{de:'arma de fuego',punteria:1,dano:{c:300,t:115,m:48},retroceso:5,dos:1,larga:1},
+ 'escopeta':{de:'arma de fuego',comodo:3.6,abre:4,dano:{c:400,t:210,m:85},corta:1,deja:'boquete',retroceso:8,dos:1,larga:1,lejos:{dano:{c:75,t:55,m:26},corta:0,deja:'perdigones',punteria:1.1}},
+ // actividades
+ 'actividad':{de:'cosa'},'rutina':{de:'actividad',calma:1},'vigilante':{de:'actividad',vigila:1}};
+const FICHAS=new Map();
+function ficha(c){let f=FICHAS.get(c);if(f)return f;const p=CLASES[c]||CLASES.cosa;f=Object.assign({},p.de?ficha(p.de):{},p);FICHAS.set(c,f);return f}
+const esClase=(c,padre)=>{for(let k=c;k;k=(CLASES[k]||{}).de)if(k===padre)return true;return false};
+// de qué clase es un objeto, por cómo se llama. Va de lo más particular a lo más general
+const CLASE_COSA=[[/escopeta|trabuco/,'escopeta'],[/fusil|rifle|ametralladora|carabina/,'rifle'],[/pistola|revolver|glock|\barma de fuego/,'pistola'],[/motosierra|amoladora|sierra/,'motosierra'],[/hacha/,'hacha'],[/machete|espada|katana|sable/,'arma de filo'],[/cuchill|navaja|punal|daga|faca|bistur|tijera|vidrio/,'arma de punta'],[/bate|martillo|palo|maza|garrote|barreta|pala|escoba|piedra|ladrillo/,'arma de golpe']];
+function claseCosa(i){if(!i)return'arma';const t=da(i.n+' '+(i.forma||''));for(const [re,c] of CLASE_COSA)if(re.test(t))return c;return'cosa'}
+const FAMILIA={felino:'gato leon tigre puma pantera leopardo',canino:'perro lobo zorro hiena',oso:'oso panda'};
+function claseVivo(o){if(!o.especie)return'persona';const e=o.base||o.especie;for(const k in FAMILIA)if(FAMILIA[k].split(' ').includes(e))return k;return o.cuerpo==='chato'?'reptil':CLASES[o.cuerpo]?o.cuerpo:'animal'}
+const claseDe=x=>x==='yo'||x===S||x===R?'persona':x.especie||x.nombre&&x.mk?claseVivo(x):claseCosa(x);
+const es=(x,c)=>esClase(claseDe(x),c);
+const claseAct=n=>['usar_celular','mirar_por_la_puerta','pensar','accion_libre'].includes(n)?'vigilante':'rutina';
+
+/* ---------- el espacio: dónde está el peligro y dónde conviene estar ---------- */
+// a qué le tiene miedo cada uno: [{x, y, n (cuánto), r (hasta dónde se siente), o}]
+function amenazas(q){const L=[];
+ for(const a of S.animales||[]){if(a===q||a.muerto||a.hace==='irse'||(a.medio==='agua'&&!hasCond('inundacion')))continue;let n=0;
+  if(!q.especie)n=nivelPeligro(a);
+  else if(a.hace==='cazar'&&a.meta&&a.meta.presa===q.id)n=2;
+  else if(a.fuerza>=q.fuerza+2&&fierezaA(a)===2&&a.especie!==q.especie)n=1;
+  if(n)L.push({x:a.x,y:a.y,n:inmovil(a)?.6:n,r:inmovil(a)?1.6:3+a.vel*.5,o:a})}
+ if(q.especie&&!S.dead&&q.g&&q.g.miedo>=25)L.push({x:R.x,y:R.y,n:2,r:6,o:R});
+ for(const f of focos())L.push({x:f.x+(f.w-1)/2,y:f.y+(f.h-1)/2,n:2,r:2.5+f.w/2,o:f});
+ return L}
+const quienEs=q=>q===S||q==='yo'||!q?R:q;
+// 0 = tranquilo · 1 o más = al lado de algo que lo puede lastimar
+function riesgo(x,y,L){let m=0;for(const z of L){const d=Math.hypot(z.x-x,z.y-y);m=Math.max(m,z.n*Math.max(0,1-d/z.r))}return m}
+// camino que rodea el peligro: cada casillero cuesta más cuanto más cerca pasa. Sin peligro es el más corto, como siempre
+function camino(de,a,q,L){if(!a)return[];L=L||amenazas(quienEs(q));if(!L.length)return bfs(de,a);
+ const k=p=>p[1]*GW+p[0],s=k(de),cos=new Map([[s,0]]),prev=new Map([[s,null]]),ab=[[0,de]],listo=new Set();
+ while(ab.length){let j=0;for(let i=1;i<ab.length;i++)if(ab[i][0]<ab[j][0])j=i;const [c,p]=ab.splice(j,1)[0],kp=k(p);if(listo.has(kp))continue;listo.add(kp);
+  if(p[0]===a[0]&&p[1]===a[1]){const r=[];for(let z=kp;z!==s;z=prev.get(z))r.unshift([z%GW,Math.floor(z/GW)]);return r}
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const v=[p[0]+dx,p[1]+dy],kv=k(v);if(blocked(...v)||listo.has(kv))continue;const n=c+1+riesgo(v[0],v[1],L)*9;if(!cos.has(kv)||n<cos.get(kv)){cos.set(kv,n);prev.set(kv,kp);ab.push([n,v])}}}
+ return[]}
+// Daniel va a un lugar. Todos sus viajes pasan por acá
+const irDaniel=a=>camino(tile(),a,R);
+// lo peor que pasa en el camino
+const riesgoCamino=(p,L)=>p.reduce((m,v)=>Math.max(m,riesgo(v[0],v[1],L)),0);
+/* EL filtro que elige a dónde va cualquiera (Daniel, otra persona o un animal).
+   cands = casilleros posibles (si no hay, todos a los que llega) · cerca = a dónde le gustaría ir · miedo = cuánto pesa el peligro */
+function elegirLugar(q,{cands=null,cerca=null,miedo=12,max=60}={}){q=quienEs(q);const de=[Math.round(q.x),Math.round(q.y)],L=amenazas(q),A=alcanzables(de,max),pasos=new Map(A.map(([p,n])=>[p.join(),n]));let m=null,mejor=-1e9;
+ for(const p of cands||A.map(x=>x[0])){const n=pasos.get(p.join());if(n==null)continue;
+  // un rincón sin salida es mal lugar para esconderse de algo que corre
+  const sal=[[1,0],[-1,0],[0,1],[0,-1]].filter(([x,y])=>!blocked(p[0]+x,p[1]+y)).length,r=riesgo(p[0],p[1],L);let lejos=9;for(const z of L)lejos=Math.min(lejos,Math.hypot(z.x-p[0],z.y-p[1]));
+  let v=-r*miedo-n*.12+(L.length?Math.min(lejos,8)*.55+(sal<2?-1.6:0):0);if(cerca)v-=Math.hypot(p[0]-cerca[0],p[1]-cerca[1])*.5;if(q===R&&personasVivas().some(o=>Math.hypot(o.x-p[0],o.y-p[1])<.8))v-=4;
+  if(v>mejor){mejor=v;m=p}}
+ return m}
+const MIEDO_R=.42; // más que esto y nadie se queda tranquilo ahí
+// un mueble está ocupado si un animal está arriba o pegado al lugar de usarlo
+const ocupado=o=>(S.animales||[]).find(a=>!a.muerto&&(a.sobre===o.id||a.oculto===o.id)&&a.cm[0]>=40&&!querido(a))||null;
+/* Qué mueble (o qué rincón) sirve para una actividad. pedido = el que nombró el creador: ese se respeta aunque tiemble.
+   Devuelve {o, p (casillero), parado (no se anima a sentarse), no (no hay forma segura)} o null si no hay nada que cambiar */
+function sitioPara(act,o,pedido,orden){const L=amenazas(R);if(!L.length)return null;const en=o&&usoDe(o),r=en?riesgo(en[0],en[1],L):0,oc=o&&ocupado(o);
+ if(o&&!oc&&r<MIEDO_R)return null;
+ if(pedido&&o)return oc||r>=MIEDO_R?{o,p:en,parado:1}:null;
+ // otro mueble que sirva para lo mismo, sin nadie peligroso al lado
+ const otro=OBJ.filter(x=>x!==o&&x.u&&x.acts.includes(act)&&usable(x)&&!ocupado(x)).map(x=>[x,usoDe(x)]).filter(([,p])=>p&&riesgo(p[0],p[1],L)<MIEDO_R).sort((a,b)=>riesgo(a[1][0],a[1][1],L)-riesgo(b[1][0],b[1][1],L))[0];
+ if(otro)return{o:otro[0],p:otro[1]};
+ if(ficha(claseAct(act)).vigila)return{o:null,p:elegirLugar(R),parado:1};
+ return orden&&o?{o,p:en,parado:1}:{no:1}}
+
 // REGLAS — Qué pasa en el mundo: situaciones, estados, marcas, podredumbre y paso del tiempo
 /* ---------- mundo físico ---------- */
 const COND={temblor:{n:'Temblor',m:3},sin_luz:{n:'Sin luz',m:120},lluvia:{n:'Lluvia',m:90},tormenta:{n:'Tormenta',m:60},incendio:{n:'Incendio',m:0},golpes_puerta:{n:'Golpean la puerta',m:10},inundacion:{n:'Inundación',m:60}};
@@ -651,7 +734,7 @@ function condTick(){const notes=[];
  if(notes.length){S.heard.push(...notes);interrupt();save()}}
 
 // saca el plato de la heladera y se sienta a comer en la mesa; si no puede, come ahí parado
-function llevarAMesa(a){const m=OBJ.find(o=>o.id==='mesa'),u=usable(m)&&usoDe(m);if(!u||!llega(u)){a.come=1;return}a.obj=m;a.plato=1;a.faced=0;R.path=bfs(tile(),u)}
+function llevarAMesa(a){const m=OBJ.find(o=>o.id==='mesa'),u=usable(m)&&usoDe(m);if(!u||!llega(u)){a.come=1;return}a.obj=m;a.plato=1;a.faced=0;R.path=irDaniel(u)}
 function tickMinute(){
  S.min++;if(S.min%60===0)sangreHora();
  const arrived=!R.path.length,a=R.act;
@@ -671,9 +754,9 @@ function tickMinute(){
   const crit=Object.keys(S.needs).find(k=>S.needs[k]<8&&!(fx[k]>0));
   // solo corta si puede hacer algo al respecto, y no a cada rato
   if(crit&&a.left>0&&a.src!=='dir'&&!a.desm&&!a.cura&&!a.huyeF&&S.min>=(R.critMin||0)&&(crit!=='hambre'||comidaSuelta()||(S.porc>0&&heladeraSirve()))){R.critMin=S.min+90;S.plan=[];log('s',`Interrumpe ${label(a.name).toLowerCase()}: ${NL[crit].toLowerCase()} muy baja`);a.left=0}
-  if(a.left<=0){if(a.comida)tragar(a.comida);if(a.cura)curarse();avanzarMetas(a);R.act=null}}
+  if(a.left<=0){if(a.comida)tragar(a.comida);if(a.cura)curarse();else if(a.huella&&a.huella===huella())log('s','Eso todavía no se puede hacer de verdad en el juego: “'+a.desc+'”. No cambió nada.');avanzarMetas(a);R.act=null}}
  for(const k in S.needs)S.needs[k]=Math.max(0,Math.min(100,S.needs[k]));
- cuerpoMinuto();
+ cuerpoMinuto();if(!S.dead)sangradoMinuto();
  if(S.dead){save();renderTop();return}
  animalesMinuto();
  if(S.dead)return;
@@ -718,7 +801,7 @@ function step(dt){
  if(S.dead){if(R.bici)bajarBici();cancelarReceta();return}
  if(R.bici)biciTick(dt);else if(R.act&&R.act.monta&&!R.path.length&&!R.receta)subirBici(R.act);
  // si un mueble se cruzó en el camino, busca otro; si no hay, corta
- if(R.path.length&&blocked(...R.path[0])){const f=R.path[R.path.length-1],n=blocked(...f)?[]:bfs(tile(),f),ya=f[0]===tile()[0]&&f[1]===tile()[1];R.path=n;
+ if(R.path.length&&blocked(...R.path[0])){const f=R.path[R.path.length-1],n=blocked(...f)?[]:irDaniel(f),ya=f[0]===tile()[0]&&f[1]===tile()[1];R.path=n;
   if(!n.length&&!ya&&!(R.act&&R.act.slide)){log('s','Se le tapó el camino.');cancelarReceta();R.act=null;R.pending=true}}
  // se mueve siempre derecho: si quedó entre dos casilleros, primero se acomoda, así no corta por la esquina de un mueble
  if(R.path.length&&Math.abs(R.path[0][0]-R.x)>.02&&Math.abs(R.path[0][1]-R.y)>.02){const q=tile();if(q[0]!==R.path[0][0]||q[1]!==R.path[0][1])R.path.unshift(q)}
@@ -784,7 +867,7 @@ const GESTOS={
  cortar:{pose:'golpear',n:2,ms:340,arma:/machete|cuchillo|tijera|navaja|bistur|motosierra|sierra|amoladora|hacha/,marca:'rasgado'},
  golpear:{pose:'golpear',n:3,ms:420,arma:/bate|martillo|palo|hacha|machete|puño|piedra/,marca:'dañado'},
  romper:{pose:'golpear',n:3,ms:420,arma:/bate|martillo|palo|hacha|machete|maza|motosierra|amoladora/,marca:'roto'},
- disparar:{pose:'golpear',n:1,ms:280,arma:/pistola|revolver|arma|fusil|escopeta/,marca:'agujero',extra:'sangre',flash:1},
+ disparar:{pose:'golpear',n:1,ms:280,arma:/pistola|revolver|arma|fusil|escopeta|rifle|ametrallad|carabina/,marca:'agujero',extra:'sangre',flash:1},
  partir:{pose:'golpear',n:4,ms:480,arma:/hacha|motosierra|sierra|amoladora|machete|maza|martillo|serrucho/,marca:null},
  descuartizar:{pose:'agacharse',n:9,ms:430,arma:/machete|cuchillo|hacha|motosierra|sierra|amoladora|navaja|espada|katana|bistur|serrucho/,marca:null,desc:1},
  sacar:{pose:'agacharse',n:1,ms:500,arma:null,marca:null,saca:1},
@@ -861,6 +944,10 @@ function nuevaAccion(a){
   const want=norm(a.arma||'');
   // 1) la que pidió el Director/Daniel (por nombre), 2) la que sirva para el gesto
   if(want){const w=sinArt(want);tool=S.items.find(i=>da(i.n)===w)||S.items.find(i=>da(i.n).includes(w)||w.includes(da(i.n)))||null}
+  // la que pidió no está: una de la misma clase; y si pidió un arma de fuego que no hay, esa misma aparece (no la cambia por otra)
+  if(!tool&&want&&esClase(claseCosa({n:want}),'arma')){const c=claseCosa({n:want});tool=S.items.find(i=>claseCosa(i)===c)||null;if(!tool&&esClase(c,'arma de fuego'))tool=createItem({nombre:sinArt(want),lugar:'inventario'},true)}
+  // con lo que no dispara no se dispara
+  if(tool&&nom==='disparar'&&!es(tool,'arma de fuego')){if(es(tool,'arma'))return nuevaAccion(Object.assign({},a,{gesto:ficha(claseCosa(tool)).gesto}));tool=null}
   if(!tool)tool=S.items.find(i=>i.where==='inv'&&g.arma.test(norm(i.n)))||S.items.find(i=>g.arma.test(norm(i.n)))||null;
   if(!tool){const nm=String(a.arma||'').trim()||(nom==='alimentar'?'comida':a.gesto==='disparar'?'pistola':a.gesto==='quemar'?'encendedor':a.gesto==='verter'||a.gesto==='beber'?'botella':a.gesto==='drogar'?'frasco':a.gesto==='comer'?'plato':a.gesto==='fumar'?'cigarro':a.gesto==='golpear'||a.gesto==='romper'?'bate':'cuchillo');
    tool=createItem({nombre:nm,descripcion:'la que apareció',forma:nm,lugar:'inventario'},true)||S.items.find(i=>norm(i.n)===norm(nm))||null;
@@ -868,20 +955,22 @@ function nuevaAccion(a){
   if(!tool){log('s','No tiene con qué '+String(a.gesto));bubble('No tengo con qué…',false);return null}}
  if(tool&&tool.where!=='inv'&&pesado(tool)){log('s','No se pudo '+a.gesto+': '+tool.n+' es muy grande para levantarlo');bubble('No puedo levantar eso.',false);return null}
  const desdeArma=mueble?usoDe(mueble):tool&&tool.where!=='inv'?itemLoc(tool):tile();
- const dest=g.lanza?(desdeArma&&llega(desdeArma)?puestoTiro(tg,desdeArma):null):g.yo?tile():(tg.f?usoDe(tg.f):tg.p?alLado(tg.p):freeNeighbor(tg.i.where==='inv'?tile():itemLoc(tg.i)));
+ const vivoA=!!(tg&&tg.p&&tg.p.especie&&!tg.p.muerto),dest=nom==='disparar'&&!vivoA&&tg!=='yo'&&desdeArma&&llega(desdeArma)&&puestoTiro(tg,desdeArma)||(g.lanza?(desdeArma&&llega(desdeArma)?puestoTiro(tg,desdeArma):null):g.yo?tile():(tg.f?usoDe(tg.f):tg.p?alLado(tg.p):freeNeighbor(tg.i.where==='inv'?tile():itemLoc(tg.i))));
  if(!llega(dest)||(tool&&tool.where!=='inv'&&!llega(itemLoc(tool)))){log('s','No se pudo '+a.gesto+': no hay por dónde llegar');return null}
  const nomDe=x=>x?(x.n||x.nombre||''):'';
- R.receta={g,tg,o,tool,mueble,est:a.est||null,estArma:a.estArma||null,nombre:nom,fase:(mueble||(tool&&tool.where!=='inv'))?'irArma':(g.yo?'golpes':'irBlanco'),n:0,next:0,dest,
+ R.receta={g,tg,o,tool,mueble,est:a.est||null,estArma:a.estArma||null,nombre:nom,parteT:parteDicha(a.parte||''),fase:(mueble||(tool&&tool.where!=='inv'))?'irArma':(g.yo?'golpes':'irBlanco'),n:0,next:0,dest,
   px:centroDe(tg)[0],py:centroDe(tg)[1],
   desc:g.lanza?'lanzar '+nomDe(mueble||tool)+' contra '+nomDe(o):label(nom).toLowerCase()+(nomDe(o)?' a '+nomDe(o):'')};
  R.act={name:'accion_libre',desc:R.receta.desc,obj:g.yo?null:(tg.f||null),left:60,pose:g.pose,faced:1,item:tool||null,held:tool&&tool.where==='inv'?1:0};
- R.path=bfs(tile(),desdeArma&&R.receta.fase==='irArma'?desdeArma:dest);
+ R.path=desdeArma&&R.receta.fase==='irArma'?irDaniel(desdeArma):vivoA?bfs(tile(),dest):irDaniel(dest);
+ if(tg&&tg.p&&!tg.p.especie&&DANO_A[nom]){tg.p.path=[];tg.p.next=performance.now()+15000}
  if(tool)R.act.item=tool;
- if(tg&&tg.p&&tg.p.especie&&!tg.p.muerto){if(!DANO_A[nom])tg.p.espera=S.min+20;else if(!a.def&&(a.mata||['apuñalar','disparar','cortar'].includes(nom)))R.def={a:tg.p,t0:performance.now(),prox:0,orden:1,gesto:nom,arma:tool?tool.n:'',falla:0}}
+ if(tg&&tg.p&&tg.p.especie&&!tg.p.muerto){if(!DANO_A[nom])tg.p.espera=S.min+20;// si dijo en qué parte, es un golpe pensado: lo hace y ve qué pasa. Si no, pelea hasta el final
+  else if(!a.def&&(a.mata||(!R.receta.parteT&&['apuñalar','disparar','cortar'].includes(nom))))R.def={a:tg.p,t0:performance.now(),prox:0,orden:1,gesto:nom,arma:tool?tool.n:'',parte:a.parte||'',falla:0}}
  log('a','Arranca: '+R.receta.desc);save();renderTop();
  return R.receta}
 // cuánto tarda cada golpe. En una pelea con un animal el total es el mismo de siempre, para no darle ventaja a nadie
-function msGolpe(a,ini){const g=a.g;if(a.tg&&a.tg.p&&a.tg.p.especie&&DANO_A[a.nombre])return g.n>1?g.ms*(g.n-1)/g.n:180;return ini&&g.n===1?Math.max(520,g.ms):g.ms}
+function msGolpe(a,ini){const g=a.g;if(a.nombre==='disparar')return msApuntar(a);if(a.tg&&a.tg.p&&a.tg.p.especie&&DANO_A[a.nombre])return g.n>1?g.ms*(g.n-1)/g.n:180;return ini&&g.n===1?Math.max(520,g.ms):g.ms}
 function tickAccion(){
  const a=R.receta;if(!a)return;const m=a.mueble;
  if(m&&a.lleva&&a.fase!=='vuela'){m.vx=m.vy=0;const c=cajaDe(m);m.vx=R.x*T+30-c.X-c.W/2;m.vy=R.y*T+OY+(a.fase==='apunta'?-34:12)-c.b}
@@ -893,8 +982,10 @@ function tickAccion(){
   if(p>=1)impacto(a);return}
  if(a.fase==='golpes'){
   // antes de cada golpe toma impulso
-  if(!a.ini&&!a.g.sexo){a.ini=1;a.ms=msGolpe(a,1);a.next=performance.now()+a.ms;return}
+  if(!a.ini&&!a.g.sexo){a.ini=1;a.ms=msGolpe(a,1);if(a.nombre==='disparar')prepararTiro(a);else if(a.tg&&a.tg.p&&DANO_A[a.nombre]&&a.nombre!=='quemar')a.parte=parteEn(a.tg.p,a.parteT)||(yaNoVive(a.tg.p)?'torso':elegirParte(a.tg.p));a.next=performance.now()+a.ms;return}
   if(performance.now()<a.next)return;
+  // un tiro: sale, el arma patea y recién ahí termina
+  if(a.nombre==='disparar'){if(!a.n){a.n=1;a.ms=430;a.next=performance.now()+430;tirar(a);return}if(a.tg&&a.tg.p)finTiro(a);else finishAccion();return}
   a.n++;const last=a.n>=a.g.n;
   if(a.g.desc)tajoCuerpo(a,last);
   else if(a.tg&&a.tg.p&&a.tg.p.especie&&!a.tg.p.muerto&&DANO_A[a.nombre]){if(golpeAnimal(a,last)){if(a.g.flash)R.flashT=performance.now();if(R.receta===a)finishAccion();return}}
@@ -905,9 +996,9 @@ function tickAccion(){
   a.ms=msGolpe(a);a.next=performance.now()+a.ms;return}
  if(a.fase==='irBlanco'&&!a.g.lanza&&a.tg&&a.tg.p&&a.tg.p.especie&&!a.tg.p.muerto&&DANO_A[a.nombre]){if(!alcanzarAnimal(a)||R.receta!==a)return}
  if(R.path.length)return;
- if(a.fase==='irArma'){if(a.tool&&a.tool.where!=='inv'&&!grab(a.tool)){cancelarReceta();return}if(m)log('a','Levanta '+m.n);a.lleva=m?1:0;if(R.act)R.act.held=a.tool?1:0;a.fase='irBlanco';R.path=bfs(tile(),a.dest);return}
+ if(a.fase==='irArma'){if(a.tool&&a.tool.where!=='inv'&&!grab(a.tool)){cancelarReceta();return}if(m)log('a','Levanta '+m.n);a.lleva=m?1:0;if(R.act)R.act.held=a.tool?1:0;a.fase='irBlanco';R.path=irDaniel(a.dest);return}
  if(a.fase==='irBlanco'&&a.g.lanza){const h=centroDe(a.tg);turnTo((h[0]-30)/T,(h[1]-OY-30)/T);a.fase='apunta';a.next=performance.now()+450;R.act.pose='festejar';return}
- if(a.fase==='irBlanco'){a.fase='golpes';a.next=0;if(a.tool){if(a.tool.where!=='inv')grab(a.tool);R.act.item=a.tool;R.act.held=1}return}}
+ if(a.fase==='irBlanco'){a.fase='golpes';a.next=0;if(a.nombre==='disparar'&&a.tg!=='yo'){const h=centroDe(a.tg);turnTo((h[0]-30)/T,(h[1]-OY-5)/T)}if(a.tool){if(a.tool.where!=='inv')grab(a.tool);R.act.item=a.tool;R.act.held=1}return}}
 // lo lanzado llega: se rompe lo que se tiene que romper y cae al piso
 const BLANDO=/almohad|remera|papel|peluche|gorra|bolsa|flor|foto|sobre|ropa|trapo|media|globo|pluma|billete|dinero/;
 const VIDRIO=/botella|vaso|copa|taza|plato|frasco|vidrio|florero|lampara|espejo|celular|notebook|foco/;
@@ -929,7 +1020,7 @@ function impacto(a){const i=a.tool,m=a.mueble,tg=a.tg,q=da(i?i.n+' '+i.forma:'')
 function finishAccion(){
  const a=R.receta;if(!a)return;R.receta=null;
  const g=a.g;let m1=null,m2=null;
- const an=a.tg&&a.tg.p&&a.tg.p.especie?a.tg.p:null;if(an){an.espera=0;gestoAnimal(an,a.nombre,g,a.tool);trasGolpe(an)}
+ const an=a.tg&&a.tg.p&&a.tg.p.especie?a.tg.p:null;if(an){an.espera=0;gestoAnimal(an,a.nombre,g,a.tool,a.res&&a.res.n);if(an.aturd)an.espera=an.aturd}
  if(g.abre&&a.tg.i)vaciar(a.tg.i);
  if(g.desc)finDescuartizar(a.tg.p);
  // lo roto queda roto de verdad, y con una herramienta fuerte también lo cortado
@@ -944,7 +1035,7 @@ function finishAccion(){
  if(g.amor){S.needs.animo=Math.min(100,S.needs.animo+(g.amor===2?10:7));S.needs.social=Math.min(100,S.needs.social+8)}
  if(g.come){if(a.tool&&esComida(a.tool))tragar(a.tool);else S.needs.hambre=Math.min(100,S.needs.hambre+5)}
  if(g.fuma){S.needs.animo=Math.min(100,S.needs.animo+6);S.needs.higiene=Math.max(0,S.needs.higiene-4)}
- if(a.tg&&a.tg.p&&!an&&g.arma){if(DANO_A[a.nombre]){danarPersona(a.tg.p,DANO_A[a.nombre],'por las heridas');trasGolpe(a.tg.p)}if((a.tg.p.mk||{}).muerto==null){a.tg.p.huir=1;a.tg.p.next=0;log('s',a.tg.p.nombre+' se asusta y escapa.')}}
+ if(a.tg&&a.tg.p&&!an&&g.arma){if(DANO_A[a.nombre]){danarPersona(a.tg.p,a.res?a.res.n:DANO_A[a.nombre],'por las heridas')}if((a.tg.p.mk||{}).muerto==null){a.tg.p.huir=1;a.tg.p.next=0;log('s',a.tg.p.nombre+' se asusta y escapa.')}}
  S.needs.animo=Math.min(100,S.needs.animo+(g.sexo?14:g.desc?-4:3));
  if(!g.abre&&!g.desc&&!g.saca)log('a',(g.sexo?'Se acostó con ':(g.yo?'Terminó de ':'')+label(a.nombre).toLowerCase()+' ')+(a.o?(a.o.n||a.o.nombre):'')+(m1?' → '+m1+' quedó '+g.marca:'')+(m2?' y '+g.extra:'')+(a.tg&&a.tg.p&&!an&&g.arma?' ('+a.tg.p.nombre+' se asusta)':''));
  R.act=null;if(g.saca&&!a.tg.p){log('s','No hay nada que sacar.')}else if(g.saca){empezarArrastre(a.tg.p);return}
@@ -1022,8 +1113,9 @@ const ETAPA_MIN=[65,40,15,0];
 const etapaDe=v=>v>=65?0:v>=40?1:v>=15?2:3;
 const desmayado=()=>!!S.desm&&!S.dead;
 // baja la salud sin saltearse ningún paso: un golpe solo no lleva de estar bien a morirse. piso = de ahí no baja por esta causa
-function danar(n,causa,piso=0){if(S.dead||!(n>0))return;const e=S.etapa;let v=S.salud-n;
- if(e<3)v=Math.max(v,e===2?.5:ETAPA_MIN[e+1]);if(piso)v=Math.max(v,Math.min(S.salud,piso));
+// directo = un tiro o una herida muy grave: esa sí se saltea los pasos
+function danar(n,causa,piso=0,directo){if(S.dead||!(n>0))return;const e=S.etapa;let v=S.salud-n;
+ if(e<3&&!directo)v=Math.max(v,e===2?.5:ETAPA_MIN[e+1]);if(piso)v=Math.max(v,Math.min(S.salud,piso));
  S.salud=Math.max(0,v);S.causa=causa;
  if(S.salud<=0){morir(causa);return}
  cambiarEtapa()}
@@ -1077,9 +1169,9 @@ function danarPersona(p,n,causa){p.mk=p.mk||{};if(p.mk.muerto!=null)return;p.sal
 
 /* ---------- cuidarse solo, sin IA ---------- */
 const heladeraSirve=()=>{const h=OBJ.find(o=>o.id==='heladera');return usable(h)&&!!usoDe(h)};
-const lastimado=()=>{const m=S.mk||{};return m.herido!=null||m.sangre!=null||m.quemadura!=null};
+const lastimado=()=>{const m=S.mk||{};return S.sangra>0||m.herido!=null||m.sangre!=null||m.quemadura!=null};
 const quiereCurarse=t=>/\b(cur(o|a|ar|arse|arme)|vend(a|o|ar|arse|arme|aje)|desinfect\w*|botiquin|(lav|limpi)\w* (la|las|mi|mis) (herida|heridas|quemadura|sangre))\b/.test(da(t));
-function curarse(){if(!lastimado()||S.min<S.curado+60){log('a','Se revisa: no hay nada nuevo que curar.');return}S.curado=S.min;const m=S.mk||{};delete m.sangre;for(const k of ['herido','quemadura'])if(m[k])m[k]=Math.min(m[k],S.min+240);for(const w of S.her||[])if(w.k!=='golpe'){w.k='venda';w.m=S.min}curar(15);log('a','Se limpia y se venda.')}
+function curarse(){if(!lastimado()||S.min<S.curado+60){log('a','Se revisa: no hay nada nuevo que curar.');return}S.curado=S.min;const m=S.mk||{};delete m.sangre;for(const k of ['herido','quemadura'])if(m[k])m[k]=Math.min(m[k],S.min+240);for(const w of S.her||[])if(w.k!=='golpe'){w.k='venda';w.m=S.min}S.sangra=0;curar(15);log('a','Se limpia y se venda.')}
 // qué le urge; null si puede esperar
 function urgencia(){const n=S.needs;
  if(n.hambre<12){const s=comidaSuelta();if(s)return{actividad:'comer',[s.where==='inv'?'usar_objeto':'agarrar']:s.n,duracion:12};if(S.porc>0&&heladeraSirve())return{actividad:'comer',objeto:'heladera',duracion:20}}
@@ -1112,13 +1204,13 @@ function cuerpoMinuto(){
  for(const o of [S,...(S.personas||[])])if(o.mk&&o.mk.quemadura&&o.mk.quemadura<=S.min)delete o.mk.quemadura;
  instinto()}
 // camina más lento si está mal
-const pasoCuerpo=()=>(S.humor<25?.8:S.humor>85?1.1:1)*(S.etapa>=2?.45:S.needs.hambre<6||S.needs.energia<6?.7:1);
+const pasoCuerpo=()=>(S.humor<25?.8:S.humor>85?1.1:1)*(S.etapa>=2?.45:S.needs.hambre<6||S.needs.energia<6?.7:1)*movilidad(S);
 
 /* ---------- cómo se siente, en palabras ---------- */
 function sensaciones(){const n=S.needs,m=S.mk||{},L=[];
  if(S.desm)return['está desmayado'];
  if(S.etapa===3)L.push('apenas se tiene en pie');else if(S.etapa===2)L.push('está mareado y camina lento');
- if(m.sangre!=null)L.push('está sangrando');if(m.quemadura!=null)L.push('le arde la quemadura');
+ {const q=cuerpoTexto(S);if(q)L.push('está '+q)}if(m.sangre!=null)L.push('está sangrando');if(m.quemadura!=null)L.push('le arde la quemadura');
  if(n.hambre<8)L.push('está muerto de hambre');if(n.energia<8)L.push('se cae de sueño');
  if(m.herido!=null&&m.sangre==null)L.push('le duele la herida');
  if(S.etapa===1)L.push('se siente mal');
@@ -1234,7 +1326,7 @@ function apply(r,src){
  if(!(r.accion&&r.accion.gesto)&&act==='accion_libre'){const L=ordenCuerpo(libre);if(L)r=Object.assign({},r,{accion:L,agarrar:'',usar_objeto:'',objeto:''})}
  else if(r.accion&&/^(romper|cortar|golpear)$/.test(gestoDe(r.accion.gesto))&&quierePartir(libre))r=Object.assign({},r,{accion:Object.assign({},r.accion,{gesto:'partir'})});
  // con un peligro al lado, la rutina se cambia por una reacción (lo que dice y piensa queda)
- let asusta=null;if((!src||src==='plan')&&RUTINA.has(act)&&!necesita(act)&&!(r.accion&&r.accion.gesto))asusta=peligro();
+ let asusta=null;if((!src||src==='plan')&&ficha(claseAct(act)).calma&&!necesita(act)&&!(r.accion&&r.accion.gesto))asusta=peligro();
  // "tirar la botella contra la tele" o "abrir el cofre" escritos en palabras pasan a ser gestos de verdad
  if(!(r.accion&&r.accion.gesto)&&act==='accion_libre'){let L=lanzarDe(libre)||abrirDe(libre);
   if(!L)for(const k of ['agarrar','usar_objeto']){const n=r[k]&&!findItem(r[k])&&da(r[k]),c=n&&S.items.find(i=>!i.abierto&&(i.dentro||[]).some(x=>da(x.nombre).includes(n)||n.includes(da(x.nombre))));if(c)L={gesto:'abrir',blanco:c.n}}
@@ -1269,8 +1361,13 @@ function apply(r,src){
   else{act='accion_libre';r.accion_libre='intentar usar '+bad.n.toLowerCase()+', pero no funciona';dur=Math.min(dur,4);o=bad}}
  // sentarse o acostarse sin decir dónde: en el sillón o en la cama, salvo que pida el piso
  if(!o&&!r.agarrar&&!lleno(r.objeto)&&(pose==='sentarse'||pose==='acostarse')&&!/piso|suelo/.test(norm(libre))){const x=OBJ.find(x=>x.id===(pose==='sentarse'?'sillon':'cama'));if(usable(x)&&usoDe(x))o=x}
+ // dónde lo hace: si hay algo peligroso cerca, el lugar se piensa de nuevo
+ let sitio=null;if(pose!=='esconderse'&&!(r.accion&&r.accion.gesto)&&!r.agarrar&&!aBici&&!(r.mover_mueble&&r.mover_mueble.id)&&!quiereLimpiarSangre(libre)){const nombra=o&&act==='accion_libre'&&src!=='dir'&&nombraMueble(libre,o);
+  sitio=nombra&&o&&riesgoEn(usoDe(o))>=MIEDO_R?{no:1}:sitioPara(act,o,src==='dir'&&lleno(r.objeto)&&!r.sug,src==='dir');
+  if(sitio&&sitio.no){if(!necesita(act)&&src!=='dir'&&src!=='auto'){reaccionPeligro(peligro()||{n:2,a:amenazas(R)[0].o});S.heard.splice(0,R.sent||0);R.sent=0;save();if(S.heard.length)R.pending=true;return}sitio=null}
+  if(sitio){if(sitio.o&&!sitio.parado&&sitio.o!==o)log('a','Mejor '+sitio.o.n.toLowerCase()+': más lejos del peligro.');o=sitio.o;if(sitio.parado&&['sentarse','acostarse'].includes(pose))pose='normal'}}
  let hide=null;if(pose==='esconderse'){hide=OBJ.find(x=>x.id===idMueble(r.objeto||'')&&HIDE.includes(x.id))||OBJ.filter(x=>HIDE.includes(x.id)).sort((a,b)=>Math.abs(a.u[0]-R.x)+Math.abs(a.u[1]-R.y)-Math.abs(b.u[0]-R.x)-Math.abs(b.u[1]-R.y))[0];o=hide}
- const lookItem=!o&&r.objeto?findItem(r.objeto,'room'):null,lookLoc=lookItem?itemLoc(lookItem):null;
+ const lookItem=!o&&r.objeto&&!(sitio&&sitio.parado)?findItem(r.objeto,'room'):null,lookLoc=lookItem?itemLoc(lookItem):null;
  const g=r.agarrar?findItem(r.agarrar,'room'):null,gl=g?itemLoc(g):null;
  const af=(Array.isArray(r.afecta)?r.afecta:[]).filter(x=>x&&x.objeto&&x.estado).slice(0,3);
  let standFor=null,afF=null;
@@ -1280,16 +1377,17 @@ function apply(r,src){
   const fr=cn.filter(p=>!blocked(p[0],p[1])&&llega(p));
   fr.sort((p,q)=>(Math.abs(p[0]-R.x)+Math.abs(p[1]-R.y))-(Math.abs(q[0]-R.x)+Math.abs(q[1]-R.y)));
   if(fr[0])standFor=fr[0]}}
- const stay=!o&&!gl&&!lookLoc;
+ const stay=!o&&!gl&&!lookLoc&&!(sitio&&sitio.p);
  // detrás del sillón se esconde parado atrás, no encima
  const tras=hide&&hide.id==='sillon'?[hide.x+1,hide.y-1]:null;
- const dest=standFor||gl||(o?(tras&&!blocked(...tras)&&llega(tras)?tras:usoDe(o)):lookLoc?freeNeighbor(lookLoc):null),tapado=!stay&&!llega(dest);
- R.path=dest&&!tapado?bfs(tile(),dest):[];
+ const dest=standFor||gl||(sitio&&sitio.p)||(o?(tras&&!blocked(...tras)&&llega(tras)?tras:usoDe(o)):lookLoc?freeNeighbor(lookLoc):null),tapado=!stay&&!llega(dest);
+ R.path=dest&&!tapado?irDaniel(dest):[];
  R.run=pose==='correr'||S.cond.some(c=>c.t==='temblor'||c.t==='incendio'||c.t==='inundacion');
  R.act={name:act,desc:act==='accion_libre'?String(r.accion_libre||libre).slice(0,80):libre,obj:gl?null:(o||null),look:lookLoc?centroCas(lookItem):null,it:lookItem,left:dur,grab:g,item:useI||g,held:useI?1:0,pose:pose==='correr'?'normal':pose,hide,af:af.length?af:null};
  {const ci=useI||g;if(ci&&esComida(ci)&&(act==='comer'||quierePorComer(libre+' '+(r.accion_libre||''))))R.act.comida=ci}
  // sin camino no hace las cosas a distancia
  if(tapado){const q=o?o.n:g?g.n:lookItem?lookItem.n:'ahí';log('s','No puede llegar: '+q+' está tapado');R.act={name:'accion_libre',desc:'ver cómo llegar a '+q.toLowerCase()+', que está tapado',obj:null,left:4,pose:'normal',faced:1}}
+ if(sitio&&sitio.parado&&!tapado){R.act.obj=null;R.act.faced=1;R.act.vigila=src==='dir'&&sitio.o?2:1;R.emo='nervioso'}else if(!R.act.obj&&!gl&&amenazas(R).length)R.act.vigila=1;
  if(aBici&&!tapado)R.act.monta=aBici;
  if(MIRA[act]&&!tapado){const mo=OBJ.find(x=>x.id===MIRA[act]);if(mo)R.act.mira=mo}
  if(afF&&!tapado)R.act.mira=afF;
@@ -1299,11 +1397,18 @@ function apply(r,src){
   else if(fo){stopDanielSlides();const sl=startSlide(fo,(findTarget(near)||{f:{}}).f.id,'daniel');
    if(sl){R.path=[];R.act={name:'accion_libre',desc:'empujar '+fo.n.toLowerCase()+(sl.t?' hacia '+sl.t.n.toLowerCase():''),obj:null,left:Math.max(dur,5),pose:'empujar',slide:sl,faced:1};R.run=false}
    else{log('s','No hay forma de mover '+fo.n+': no entra o está trabado');R.act.desc='intentar mover '+fo.n.toLowerCase()+', pero está trabado';R.act.name='accion_libre'}}}
- if(R.act){R.act.src=src||'';if(!tapado&&act==='accion_libre'&&quiereCurarse(R.act.desc))R.act.cura=1;
+ if(R.act){R.act.src=src||'';if(src==='dir'&&act==='accion_libre'&&!tapado&&pideCambio(R.act.desc))R.act.huella=huella();if(!tapado&&act==='accion_libre'&&quiereCurarse(R.act.desc))R.act.cura=1;
   if(!tapado&&act==='accion_libre'&&quiereLimpiarSangre(R.act.desc)&&haySucio()){R.act.limpia=1;R.act.cura=0;R.act.obj=null}}
  if(r.accion&&r.accion.gesto)nuevaAccion(r.accion);
  log('a',`${actName(R.act)}${o&&!gl?' · '+o.n:''}${pose!=='normal'?' · '+pose:''} · ${dur} min${src==='plan'?' (siguiendo su plan)':src==='auto'?' (automático, sin IA)':''}`);
  S.heard.splice(0,R.sent||0);R.sent=0;save();renderTop();if(S.heard.length)R.pending=true}
+
+// lo que pidió tenía que cambiar algo del mundo. Si al terminar todo sigue igual, el juego lo dice en vez de fingir
+const pideCambio=t=>{t=da(t);return/\b(guard|sac|pon|met|llev|dej|escond|abr|cerr|cierr|apag|prend|encend|enciend|trab|tap|lav|cambi|romp|llen|at|colg|cuelg|desarm|arm)[a-z]*/.test(t)&&!/\bfotos?\b/.test(t)&&(/\b(remera|campera|abrigo|buzo|camisa|zapat\w*|medias|ropa|restos|cuerpo|cabeza|patas?|cola|llave|luz|cortina)\b/.test(t)||!!buscaCosa(t)||OBJ.some(o=>nombraMueble(t,o)))};
+const huella=()=>JSON.stringify([S.items.map(i=>[i.id,i.where,i.on,i.x,i.y,i.dmg,i.off,i.fire,i.wet,i.mk]),S.fst,S.furn,S.trozos.length,S.salp,(S.animales||[]).filter(a=>a.muerto).map(a=>[a.id,Math.round(a.x),Math.round(a.y),a.destro])]);
+// el texto nombra ese mueble
+const nombraMueble=(t,o)=>{const w=da(t).split(/[^a-zñ]+/);return w.some(x=>x&&(x===o.id||idMueble(x)===o.id))||da(t).includes(da(o.n))};
+const riesgoEn=p=>p?riesgo(p[0],p[1],amenazas(R)):0;
 
 function sysPrompt(){
  const objs=OBJ.filter(o=>o.acts.length).map(o=>`- ${o.id}: ${o.acts.join(', ')}`).join('\n');
@@ -1312,16 +1417,16 @@ Simulación de un monoambiente visto desde arriba; no lo sabés salvo que te lo 
 Lo que "se te cruza por la cabeza" es una idea TUYA: nadie te la dijo y no es una voz. Si es algo para hacer, hacelo ahora y siempre, con un motivo propio; si te cuesta o te da culpa, que se note. Si es una pregunta, contestala en "dice" con lo que te acordás; si no te acordás, decilo.
 METAS: tenés hasta 3, sacadas de tu personalidad y de lo que vivís, y tu plan sale de ahí. Con "meta" sumás una nueva (avance 0) o avisás que lo que hacés ahora acerca a una (mismo texto, avance 5 a 25).
 Tu ánimo de fondo tiñe cómo hablás y qué tenés ganas de hacer. No repitas frases ni ideas recientes, y variá lo que hacés.
-Elegís UNA cosa para hacer ahora, coherente con tu estado, la hora, lo que hiciste y tus recuerdos.
+Elegís UNA cosa para hacer ahora, coherente con tu estado, la hora y tus recuerdos.
 Actividades (mueble: actividades):
 ${objs}
 Sin mueble: pensar, usar_celular. Podés mover: ${MOVABLE.join(', ')}. Posturas: ${POSTURAS.join(', ')}.
 MUNDO VIVO: lo que exista en tu historia tiene que existir como objeto: crealo con "crear". No describas objetos que no creaste. Si no está en la lista, usá "accion_libre". Lo grande no se lleva encima; si hay una bicicleta podés "andar en bicicleta".
 "afecta" cambia estados (${ESTADOS.join(', ')}): romper, tirar, apagar_fuego, mojar.
 ACCIONES: para hacer algo físico sobre una cosa o alguien usá "accion" (el motor busca el arma, la agarra, se acerca y lo hace; el blanco queda marcado). Para tirar algo contra algo: gesto lanzar, arma = lo que tirás, blanco = contra qué. A un animal: acariciar, alimentar (arma = la comida), echar o matar (pelea hasta el final). A un cuerpo muerto: descuartizar (con algo de filo) o sacar (lo arrastra afuera; uno enorme hay que cortarlo antes). Partir algo en dos: partir. Lo que figura en "Ya no están" se fue o murió: no lo busques ni quieras echarlo.
-SITUACIÓN ACTIVA: ocupate de ella (protegerte, escapar, apagar, revisar); no planees cosas normales hasta que termine. Lo roto, caído, en llamas o sin luz no se usa: elegí otra cosa.
+SITUACIÓN ACTIVA: ocupate de ella (protegerte, escapar, apagar); nada normal hasta que termine. Lo roto, caído, en llamas o sin luz no se usa: elegí otra cosa.
 Respondé SOLO un JSON, omitiendo lo que no uses:
-{"pensamiento":"1-2 frases","dice":"o vacío","actividad":"...","objeto":"id o vacío","duracion":15,"emocion":"una palabra","recordar":"algo nuevo o vacío","meta":{"texto":"","avance":0},"mensaje":{"para":"","texto":""},"accion_libre":"","crear":[{"nombre":"","descripcion":"","forma":"una de: ${FORMAS_UX.join(' ')}, u otra palabra","color":"#rrggbb","cm":[ancho,alto,fondo],"lugar":"inventario|piso|id mueble"}],"agarrar":"","soltar":"","usar_objeto":"","efecto":{"animo":0},"accion":{"gesto":"lanzar|abrir|acariciar|alimentar|echar|matar|descuartizar|sacar|partir|apuñalar|cortar|golpear|romper|disparar|quemar|verter|beber|drogar|coger","arma":"","blanco":""},"mover_mueble":{"id":"","junto_a":""},"postura":"normal","afecta":[{"objeto":"","estado":""}],"plan":[{"actividad":"","objeto":"","duracion":30}]}
+{"pensamiento":"1-2 frases","dice":"o vacío","actividad":"...","objeto":"id o vacío","duracion":15,"emocion":"una palabra","recordar":"algo nuevo o vacío","meta":{"texto":"","avance":0},"mensaje":{"para":"","texto":""},"accion_libre":"","crear":[{"nombre":"","descripcion":"","forma":"una de: ${FORMAS_UX.join(' ')}, u otra palabra","color":"#rrggbb","cm":[ancho,alto,fondo],"lugar":"inventario|piso|id mueble"}],"agarrar":"","soltar":"","usar_objeto":"","efecto":{"animo":0},"accion":{"gesto":"lanzar|abrir|acariciar|alimentar|echar|matar|descuartizar|sacar|partir|apuñalar|cortar|golpear|romper|disparar|quemar|verter|beber|drogar|coger","arma":"","blanco":"","parte":"cabeza|torso|brazo|pata"},"mover_mueble":{"id":"","junto_a":""},"postura":"normal","afecta":[{"objeto":"","estado":""}],"plan":[{"actividad":"","objeto":"","duracion":30}]}
 plan: tus 3 o 4 actividades siguientes, en orden.
 MENSAJES: para escribirle a alguien usá "mensaje"; si te llega uno, contestalo con "mensaje".
 Breve: pensamiento y dice de 20 palabras. JSON en una línea.`}
@@ -1339,7 +1444,7 @@ Cuerpo: ${fraseCuerpo()}${S.etapa?' Tu cuerpo te pide cuidarte: comer, dormir, c
 Tus metas: ${metasTexto()||'ninguna todavía: elegí una con "meta"'}.
 Heladera: ${S.porc?S.porc+' porciones':'vacía'}${S.pedido?', delivery en camino':''}.
 ${S.cond.length?'SITUACIÓN ACTIVA: '+S.cond.map(c=>COND[c.t].n+(c.t==='temblor'?' (intensidad '+c.k+')':'')+(COND[c.t].m?', quedan '+c.left+' min':'')).join('; ')+'.\n':''}${est?'Cosas con estado: '+est+'.\n':''}${urgenteTexto()}Estás ${whereAmI()}.
-${personasVivas().length?'También está '+personasVivas().map(p=>p.nombre+(p.mk&&p.mk.muerto?' (muerta, tirada)':'')).join(', ')+'.\n':''}${animalesLinea()}${sangreTexto()?sangreTexto()+'\n':''}Encima: ${S.items.filter(i=>i.where==='inv').map(nm).join('; ')||'nada'}.
+${personasVivas().length?'También está '+personasVivas().map(p=>p.nombre+(p.mk&&p.mk.muerto?' (muerta, tirada)':cuerpoTexto(p)?' ('+cuerpoTexto(p)+')':'')).join(', ')+'.\n':''}${animalesLinea()}${sangreTexto()?sangreTexto()+'\n':''}Encima: ${S.items.filter(i=>i.where==='inv').map(nm).join('; ')||'nada'}.
 En el cuarto: ${S.items.filter(i=>i.where!=='inv').map(i=>nm(i)+' — '+placeName(i)+(stI(i)?' ['+stI(i)+']':'')).join('; ')||'solo los muebles'}.
 ${hechas?'Hoy ya hiciste: '+hechas+'.\n':''}${S.frases.length?'Tus últimas frases (no las repitas): '+S.frases.slice(-5).map(f=>'"'+f.slice(0,80)+'"').join(' ')+'\n':''}Último:
 ${recent}
@@ -1619,7 +1724,7 @@ function irA(a,fin,sinAviso){a.llegar=sinAviso?0:1;const de=casA(a);
  if(!fin){a.path=[];return}
  if(a.medio==='aire'){a.path=[fin];if(a.zDest==null||a.zDest<30)a.zDest=50+Math.random()*60;return}
  if(a.medio==='agua'&&!hasCond('inundacion')){a.path=[];return}
- a.path=fin[0]===de[0]&&fin[1]===de[1]?[]:bfs(de,fin)||[]}
+ a.path=fin[0]===de[0]&&fin[1]===de[1]?[]:(['atacar','cazar'].includes(a.hace)?bfs(de,fin):camino(de,fin,a))||[]}
 // comida que le sirve: lo que esté a la vista (no lo que Daniel lleva encima)
 const CARNE=/carne|milanesa|pollo|jamon|salame|pescado|hueso|atun|bife|asado|chorizo|salchicha|hamburguesa|alimento|balanceado|croqueta|comida|plato|leche|huevo|queso/;
 const PLANTA=/manzana|fruta|lechuga|zanahoria|pasto|banana|pera|verdura|semilla|alpiste|heno|hoja|flor|maiz|pan\b|naranja|uva|alimento|balanceado|comida/;
@@ -1640,9 +1745,9 @@ function empezar(a,h,meta){a.hace=h;a.meta=meta||null;a.comiendo=0;a.haciendo=0;
  switch(h){
   case'huir':{const L0=focos(),hf=L0.length&&distFuego(a.x,a.y,L0)<6;if(hf){if(a.medio==='aire'){fin=azar([[0,2],[GW-1,2],[0,GH-1],[GW-1,GH-1]].sort((p,q)=>distFuego(q[0],q[1],L0)-distFuego(p[0],p[1],L0)).slice(0,1));a.zDest=110}else fin=lejosDelFuego(de,L0);a.hasta=S.min+12;break}
    const chico=(a.cm[0]<=90||a.cuerpo==='serpiente')&&a.cuerpo!=='ave'&&a.medio==='tierra';
-   const esc=chico?OBJ.filter(o=>['cama','sillon','escritorio','mesa'].includes(o.id)).map(o=>[o,usoDe(o,de)]).filter(x=>x[1]).sort((p,q)=>Math.hypot(q[1][0]-R.x,q[1][1]-R.y)-Math.hypot(p[1][0]-R.x,p[1][1]-R.y))[0]:null;
+   const LA=amenazas(a),esc=chico?OBJ.filter(o=>['cama','sillon','escritorio','mesa'].includes(o.id)).map(o=>[o,usoDe(o,de)]).filter(x=>x[1]).map(x=>[...x,riesgo(...x[1],LA)*20-Math.hypot(x[1][0]-R.x,x[1][1]-R.y)]).sort((p,q)=>p[2]-q[2])[0]:null;
    if(esc){fin=esc[1];a.meta=esc[0].id}else if(a.medio==='aire'){fin=[R.x<6?GW-1:0,1+Math.floor(Math.random()*3)];a.zDest=110}
-   else{const L=alcanzables(de).sort((p,q)=>Math.hypot(q[0][0]-R.x,q[0][1]-R.y)-Math.hypot(p[0][0]-R.x,p[0][1]-R.y));fin=L.length?L[0][0]:null}
+   else fin=elegirLugar(a)
    a.hasta=S.min+12;break}
   case'irse':fin=OBJ.find(o=>o.id==='puerta').u;if(a.medio==='aire')a.zDest=40;break;
   case'atacar':elegirBlanco(a);a.hasta=S.min+15;return;
@@ -1651,7 +1756,7 @@ function empezar(a,h,meta){a.hace=h;a.meta=meta||null;a.comiendo=0;a.haciendo=0;
   case'pedir':case'seguir':fin=cercaDe(R.x,R.y);a.hasta=S.min+4+Math.floor(Math.random()*4);break;
   case'necesidad':{const L=alcanzables(de,8).map(x=>x[0]).filter(([x,y])=>x===0||x===GW-1||y===1||y===GH-1||[[x+1,y],[x-1,y],[x,y+1],[x,y-1]].filter(p=>blocked(...p)).length>=2);fin=azar(L.slice(0,20))||de;break}
   case'dormir':{if(a.medio==='aire'){const o=azar(OBJ.filter(o=>SUP[o.id]));if(o){fin=[o.x+Math.floor(o.w/2),o.y+o.h-1];a.meta=o.id;a.zDest=Math.round(MED[o.id].a/2)}break}
-   const o=a.medio==='tierra'&&a.cm[0]<=200?OBJ.filter(o=>['cama','sillon'].includes(o.id)&&usable(o)&&usoDe(o,de)).sort((p,q)=>Math.hypot(p.x-a.x,p.y-a.y)-Math.hypot(q.x-a.x,q.y-a.y))[0]:null;
+   const o=a.medio==='tierra'&&a.cm[0]<=200?OBJ.filter(o=>['cama','sillon'].includes(o.id)&&usable(o)&&usoDe(o,de)&&riesgo(...usoDe(o,de),amenazas(a))<.4).sort((p,q)=>Math.hypot(p.x-a.x,p.y-a.y)-Math.hypot(q.x-a.x,q.y-a.y))[0]:null;
    if(o&&Math.random()<.75){fin=usoDe(o,de);a.meta=o.id}else fin=de;break}
   case'pasear':{const L=alcanzables(de,4).filter(x=>x[1]>=1);fin=a.medio==='aire'?[Math.floor(Math.random()*GW),1+Math.floor(Math.random()*(GH-1))]:(azar(L)||[de])[0];a.hasta=S.min+3+Math.floor(Math.random()*5);break}
   case'quieto':a.hasta=S.min+2+Math.floor(Math.random()*6);return}
@@ -1662,7 +1767,10 @@ function llegada(a){a.llegar=0;switch(a.hace){
  case'comer':a.comiendo=S.min+3;break;
  case'necesidad':a.haciendo=S.min+2;break;
  case'dormir':if(a.meta){a.sobre=a.meta;if(a.medio==='aire')a.z=0;a.zDest=0}break}}
-function decidirAnimal(a){const g=a.g;if(a.hace==='irse')return;
+function decidirAnimal(a){const g=a.g;
+ // no se puede levantar: se queda donde cayó y solo muerde lo que tenga pegado
+ if(inmovil(a)){a.path=[];const b=S.dead?99:Math.hypot(a.x-R.x,a.y-R.y);a.obj=null;a.hace=g.enojo>=40&&b<1.4&&fierezaA(a)?'atacar':'quieto';a.hasta=S.min+2;return}
+ if(a.hace==='irse')return;
  if(a.medio==='agua'&&!hasCond('inundacion'))return;
  if(g.miedo>=60&&a.hace!=='huir'){empezar(a,g.miedo>=95?'irse':'huir');return}
  if(g.enojo>=60&&g.miedo<60&&!S.dead&&a.hace!=='atacar'){empezar(a,'atacar');return}
@@ -1673,7 +1781,7 @@ function decidirAnimal(a){const g=a.g;if(a.hace==='irse')return;
  if(g.bano>=80&&a.medio!=='agua'){empezar(a,'necesidad');return}
  if(g.cansancio>=75){empezar(a,'dormir');return}
  const r=Math.random();empezar(a,a.car==='docil'&&!S.dead&&r<.35?'seguir':r<.7?'pasear':'quieto')}
-function animalesMinuto(){peligroMinuto();
+function animalesMinuto(){peligroMinuto();personasMinuto();
  for(const a of (S.animales||[]).slice()){
   for(const k in a.mk)if(a.mk[k]&&a.mk[k]<=S.min)delete a.mk[k];
   if(a.muerto){a.pod=(a.pod||0)+1;if(a.pod>=40&&a.mk.podrido==null){a.mk.podrido=0;log('s',Cap(elA(a))+' muerto se está pudriendo.')}continue}
@@ -1683,6 +1791,8 @@ function animalesMinuto(){peligroMinuto();
   if(a.comiendo&&S.min>=a.comiendo)comerAhora(a);
   if(a.haciendo&&S.min>=a.haciendo)dejarMancha(a);
   if(a.espera>S.min)continue;
+  // al que es mucho más débil le da miedo tener una bestia cerca
+  if(a.car!=='agresivo'&&riesgo(a.x,a.y,amenazas(a).filter(z=>z.o.especie))>=.3)g.miedo=Math.min(94,g.miedo+34);
   // al agresivo tampoco le gustan las otras personas
   if(a.car==='agresivo')for(const p of personasVivas())if((p.mk||{}).muerto==null){const e=Math.hypot(a.x-p.x,a.y-p.y);if(e<2.2)g.enojo=Math.min(100,g.enojo+12);if(g.hambre>70&&a.come!=='plantas'&&e<3.5)g.enojo=Math.min(100,g.enojo+25)}
   // al agresivo no le gusta que se le acerquen, y con hambre se pone peor
@@ -1703,18 +1813,19 @@ function animalesTick(dt){if(!S.animales||!S.animales.length)return;const now=pe
  for(const a of S.animales.slice()){
   if(a.medio==='aire'&&a.zDest!=null&&!a.muerto)a.z+=Math.sign(a.zDest-a.z)*Math.min(Math.abs(a.zDest-a.z),dt*90);
   if(a.muerto){if(a.z>0)a.z=Math.max(0,a.z-dt*220);continue}
-  if(R.lucha&&R.lucha.a===a)continue;if(a.espera>S.min||(a.medio==='agua'&&!hasCond('inundacion')))continue;
+  if(R.lucha&&R.lucha.a===a)continue;if(a.espera>S.min||a.aturd>S.min||(a.medio==='agua'&&!hasCond('inundacion')))continue;
   // mientras Daniel (o el Director) piensa, el que ataca espera; después de morder retrocede y vuelve
   const vb=a.hace==='atacar'||a.hace==='cazar'?blancoA(a):null;
   if(!vb&&(a.hace==='atacar'||a.hace==='cazar')&&!S.dead){a.path=[];a.obj=null;a.meta=null;a.hace='quieto';a.hasta=S.min+1;if(a.g.enojo>=60)a.g.enojo=50;continue}
   if(vb){if(R.think||R.freeze||dirBusy)continue;const d=Math.hypot(a.x-vb.x,a.y-vb.y),retro=now<(a.retro||0);
    if(!retro&&d<1.3){a.path=[];a.dir=vb.x<a.x?'l':'r';if(now>(a.prox||0)){a.prox=now+1100;if(vb===R)animalMuerde(a);else morderOtro(a,vb);retroceder(a,1500)}continue}
+   if(inmovil(a)){a.path=[];a.hace='quieto';continue}
    if(!retro&&(!a.path.length||now>(a.repath||0))){a.repath=now+600;irA(a,cercaDe(vb.x,vb.y,1)||cercaDe(vb.x,vb.y),1)}}
   if((a.hace==='seguir'||a.hace==='pedir')&&!a.path.length&&Math.hypot(a.x-R.x,a.y-R.y)>2.5&&now>(a.repath||0)){a.repath=now+1500;irA(a,cercaDe(R.x,R.y),1)}
   if(!a.path.length){if(a.llegar&&(a.medio!=='aire'||Math.abs(a.z-(a.zDest||0))<3))llegada(a);continue}
   if(a.medio!=='aire'&&blocked(...a.path[0])){const f=a.path[a.path.length-1];a.path=blocked(...f)?[]:bfs(casA(a),f)||[];if(!a.path.length)continue}
   a.sobre=null;if(a.hace!=='huir')a.oculto=null;
-  const [tx,ty]=a.path[0],dx=tx-a.x,dy=ty-a.y,d=Math.hypot(dx,dy),v=(.35+a.vel*.4)*(a.hace==='atacar'||a.hace==='cazar'?2.6:['huir','irse'].includes(a.hace)?1.7:1)*(a.medio==='aire'&&a.z>10?1.6:1)*(malherido(a)?.42:1)*dt;
+  const [tx,ty]=a.path[0],dx=tx-a.x,dy=ty-a.y,d=Math.hypot(dx,dy),v=(.35+a.vel*.4)*(a.hace==='atacar'||a.hace==='cazar'?2.6:['huir','irse'].includes(a.hace)?1.7:1)*(a.medio==='aire'&&a.z>10?1.6:1)*Math.min(malherido(a)?.42:1,movilidad(a))*dt;
   if(Math.abs(dx)>.02)a.dir=dx>0?'r':'l';
   if(d<=v){a.x=tx;a.y=ty;a.path.shift()}else{a.x+=dx/d*v;a.y+=dy/d*v}}}
 
@@ -1729,7 +1840,7 @@ function morderOtro(a,b){a.muerde=performance.now();const n=DANO_M[a.fuerza]||6;
  marcaCuerpo(b,'herido',600);if(a.fuerza>=4)marcaCuerpo(b,'sangre',360);log('a',Cap(elA(a))+' ataca a '+b.nombre+'.');hito(Cap(elA(a))+' atacó a '+b.nombre,4,-10,b.nombre);a.g.enojo=Math.max(0,a.g.enojo-12);
  S.heard.push('¡'+Cap(elA(a))+' está atacando a '+b.nombre+'!');R.pending=true;danarPersona(b,n,'por '+elA(a));if(b.mk.muerto==null){b.huir=1;b.path=[]}}
 // se aleja un par de pasos antes de volver a atacar
-function retroceder(a,ms){if(a.hace!=='atacar'||a.obj)return;a.retro=performance.now()+ms;irA(a,(azar(alcanzables(casA(a),3).filter(([p])=>Math.hypot(p[0]-R.x,p[1]-R.y)>=1.9))||[null])[0],1)}
+function retroceder(a,ms){if(a.hace!=='atacar'||a.obj||inmovil(a))return;a.retro=performance.now()+ms;irA(a,(azar(alcanzables(casA(a),3).filter(([p])=>Math.hypot(p[0]-R.x,p[1]-R.y)>=1.9))||[null])[0],1)}
 function animalMuerde(a){a.mordidas=(S.min-(a.ultMordida||-999)>60?0:a.mordidas||0)+1;a.ultMordida=S.min;a.muerde=performance.now();
  const f=a.fuerza;S.needs.animo=Math.max(0,S.needs.animo-(2+f*2));S.needs.energia=Math.max(0,S.needs.energia-f*1.5);ponerMarca('yo','herido');if(f>=4)ponerMarca('yo','sangre');
  R.hitShake=performance.now()+80+f*30;carne(S,f>=4?'garra':'mordida',anguloDe(a,R),.5+f*.2);a.g.enojo=Math.max(0,a.g.enojo-(f>=4?6:12));
@@ -1737,14 +1848,15 @@ function animalMuerde(a){a.mordidas=(S.min-(a.ultMordida||-999)>60?0:a.mordidas|
  else if(a.mordidas%3===0)log('a',Cap(elA(a))+' sigue atacando a Daniel.');
  // solo los más fuertes, y si atacan muchas veces seguidas
  danar(DANO_M[f]||6,'Lo mató '+elA(a),f>=5?0:16);if(S.dead||S.desm)return;
- if(f>=3&&a.cm[0]>=100&&!R.lucha&&a.mordidas>(f>=4?0:1)&&Math.random()<.32){empezarLucha(a);return}
+ if(f>=3&&a.cm[0]>=100&&!R.lucha&&movilidad(a)>.5&&a.mordidas>(f>=4?0:1)&&Math.random()<.32){empezarLucha(a);return}
  defenderse(a)}
 function matarAnimal(a,causa){if(a.muerto)return;a.muerto=1;a.hace='muerto';a.path=[];a.oculto=null;if(a.medio==='aire')a.sobre=null;a.mk.muerto=0;a.sacarA=S.min+60+Math.floor(Math.random()*50);morirSangrando(a,causa);const mio=/^(por los golpes|apuñalado|a golpes)/.test(causa||'');{const q=a.car==='docil'||a.trato>0,f=mio&&enPelea(a)&&a.mordidas>0;hito((mio?'Maté '+alA(a):'Murió '+elA(a))+(mio?(f?' peleando':''):causa?' ('+causa+')':''),q||a.fuerza>=4?5:3,q?-22:f?6:-4,a.nombre)}
  log('s',Cap(elA(a))+' murió'+(causa?' ('+causa+')':'')+'.');S.heard.push('Ves que '+elA(a)+' se murió'+(causa==='sin agua'?' fuera del agua':'')+(mio?': lo mataste vos':'')+'. El cuerpo está en el piso.');R.pending=true;renderItems();if(mio)a.recien=1}
 // Daniel (o algo) le hace daño: se lastima y, según su carácter, huye o ataca. A veces le cambia el carácter
 function atacarAnimal(a,dano){if(!a||a.muerto)return;a.espera=0;a.vida-=dano;a.mk.herido=S.min+600;if(dano>=30)a.mk.sangre=S.min+360;
  if(a.vida<=0){matarAnimal(a,'por los golpes');return}
- const mal=malherido(a),manso=a.car==='docil'&&fierezaA(a)===0,huye=nuncaHuye(a)?false:manso?Math.random()<.8:a.fuerza<2?Math.random()<(mal?.9:.5):mal?Math.random()<.5:Math.random()<(a.car==='agresivo'?.05:.25);let antes=a.car;
+ if(inmovil(a)){a.g.enojo=100;a.g.miedo=0;a.hasta=0;a.sobre=null;decidirAnimal(a);if(!a.cayo){a.cayo=1;log('a',Cap(elA(a))+' cae y no se puede levantar.')}return false}
+ const mal=malherido(a)||movilidad(a)<.6,manso=a.car==='docil'&&fierezaA(a)===0,huye=nuncaHuye(a)?false:manso?Math.random()<.8:a.fuerza<2?Math.random()<(mal?.9:.5):mal?Math.random()<.5:Math.random()<(a.car==='agresivo'?.05:.25);let antes=a.car;
  if(Math.random()<.35&&a.car!=='agresivo')a.car=a.car==='docil'?'neutro':'agresivo';
  if(huye){a.g.miedo=mal?100:88;if(mal)a.mk.sangre=S.min+600;a.g.enojo=Math.max(0,a.g.enojo-30)}else{a.g.enojo=100;a.g.miedo=0}
  a.hasta=0;a.oculto=null;a.sobre=null;decidirAnimal(a);if(!huye)retroceder(a,1600);
@@ -1753,23 +1865,155 @@ function atacarAnimal(a,dano){if(!a||a.muerto)return;a.espera=0;a.vida-=dano;a.m
 function amansar(a,k){a.trato=(a.trato||0)+k;if(a.trato>=3&&a.car!=='docil'&&Math.random()<.5){a.car=a.car==='agresivo'?'neutro':'docil';a.trato=0;log('a',Cap(elA(a))+' se amansa: ahora es '+CAR_N[a.car]+'.')}}
 const DANO_A={pegarle:12,apuñalar:45,cortar:35,golpear:22,romper:30,disparar:70,quemar:30};
 // lo que hace un gesto de Daniel cuando el blanco es un animal. true = ya está contado
-function gestoAnimal(a,nombre,g,tool){if(!a||a.muerto)return false;
+function gestoAnimal(a,nombre,g,tool,dano){if(!a||a.muerto)return false;
  if(g.caricia){if(a.car==='agresivo'&&Math.random()<.5){a.g.enojo=Math.min(100,a.g.enojo+50);log('a',Cap(elA(a))+' gruñe: no le gustó.');decidirAnimal(a)}else{a.g.miedo=0;a.g.enojo=0;amansar(a,1);conocer(a.nombre,'se dejó acariciar');moverHumor(2);log('a','Daniel acaricia '+alA(a)+'.')}return true}
  if(g.alimenta){if(tool&&S.items.includes(tool))S.items=S.items.filter(i=>i!==tool);a.g.hambre=Math.max(0,a.g.hambre-60);a.g.bano=Math.min(100,a.g.bano+25);a.g.miedo=0;amansar(a,2);if(a.hace==='pedir'){a.hace='quieto';a.hasta=S.min+3}conocer(a.nombre,'le di de comer');moverHumor(1);log('a','Daniel le da de comer '+alA(a)+(tool?' ('+tool.n+')':'')+'.');renderItems();return true}
  if(g.echa){a.g.miedo=100;a.espera=0;empezar(a,'irse');conocer(a.nombre,'lo eché de casa');log('a','Daniel echa '+alA(a)+'.');return true}
  if(nombre==='verter'){a.g.miedo=Math.min(100,a.g.miedo+40);if(a.g.miedo>=60)decidirAnimal(a);return true}
- if(DANO_A[nombre]){if(a.car!=='agresivo')hito('Lastimé '+alA(a),3,-8,a.nombre);if(DANO_A[nombre]>=30)a.mk.sangre=S.min+360;atacarAnimal(a,DANO_A[nombre]/(g.n>1?g.n:1));return true}
+ if(DANO_A[nombre]){if(a.car!=='agresivo')hito('Lastimé '+alA(a),3,-8,a.nombre);if(DANO_A[nombre]>=30)a.mk.sangre=S.min+360;atacarAnimal(a,dano==null?DANO_A[nombre]/(g.n>1?g.n:1):dano);return true}
  return false}
 function irseAnimal(a){if(a.muerto){S.animales=S.animales.filter(x=>x!==a);yaNoEsta(a,'estaba muerto y se llevaron el cuerpo');log('s','Se llevaron '+elA(a)+'.');return}a.espera=0;empezar(a,'irse')}
 const ESTA_A={huir:'asustado, escapando',atacar:'¡te está atacando!',cazar:'persiguiendo a su presa',comer:'yendo a comer',pedir:'te sigue pidiendo comida',seguir:'te sigue',necesidad:'haciendo sus necesidades',dormir:'durmiendo',pasear:'dando vueltas',quieto:'quieto',irse:'yéndose por la puerta'};
 function estadoA(a){if(a.muerto)return'muerto'+(a.destro?', descuartizado':a.falta?', le faltan partes':'')+(a.mk.podrido!=null?' y pudriéndose':'')+', '+dondeA(a);
  if(a.medio==='agua'&&!hasCond('inundacion'))return'fuera del agua, sacudiéndose en el piso: se está ahogando';
- return(a.comiendo?'comiendo':a.hace==='dormir'&&a.path.length?'buscando dónde dormir':a.hace==='atacar'&&a.obj?'atacando a otra persona':ESTA_A[a.hace]||'quieto')+(a.medio==='aire'&&a.z>8?', volando':', '+dondeA(a))+(malherido(a)?', malherido, rengueando':a.mk.herido!=null?', lastimado':'')}
+ return(a.comiendo?'comiendo':a.hace==='dormir'&&a.path.length?'buscando dónde dormir':a.hace==='atacar'&&a.obj?'atacando a otra persona':ESTA_A[a.hace]||'quieto')+(a.medio==='aire'&&a.z>8?', volando':', '+dondeA(a))+(cuerpoTexto(a)?', '+cuerpoTexto(a):malherido(a)?', malherido, rengueando':a.mk.herido!=null?', lastimado':'')}
 // cómo los ve Daniel (o el Director)
 function animalesTexto(){const L=S.animales||[];if(!L.length)return'';
  return L.map(a=>{const d=Math.round(Math.hypot(a.x-R.x,a.y-R.y));return a.nombre+(a.nombre!==a.especie?' ('+a.especie+')':'')+': '+(a.muerto?'':CAR_N[a.car]+', ')+estadoA(a)+(a.muerto?'':', a '+d+(d===1?' paso':' pasos')+' de Daniel')}).join('; ')}
 // está muy lastimado: renguea y ya no puede correr
 const malherido=a=>!a.muerto&&a.vida<a.vidaMax*.35;
+
+// ARMAS — A qué parte del cuerpo se apunta, si le da, qué le hace cada arma y cómo queda el que la recibe. Vale igual para todos
+/* o.hoyos = heridas de un animal en su lugar exacto {p parte, x, y (-1 a 1 dentro de la parte), k herida, m}. Las de personas van en o.her
+   o.falta = lo que ya no tiene · o.roto = lo que tiene quebrado · o.sangra = cuánta sangre pierde por minuto */
+const PARTE_TX=[[/\b(cabeza|cara|frente|craneo|ojos?|nuca|cuello|garganta|hocico|sien)\b/,'cabeza'],[/\b(cola|rabo)\b/,'cola'],[/\b(patas?|piernas?|pies?|rodillas?|muslos?|tobillos?|pantorrillas?|garras?|zarpas?)\b/,'pata'],[/\b(brazos?|manos?|hombros?|codos?|munecas?)\b/,'brazo'],[/\b(pechos?|panza|torso|estomago|espalda|corazon|lomo|barriga|cuerpo|costillas|abdomen|vientre|alas?)\b/,'torso']];
+// "disparale en la pata de atrás" → 'pata atras'. '' = no lo dijo
+function parteDicha(t){t=da(t).replace(/\bcon (?:la|las|el|los|sus?|una|mis?|tus?) (?:propias? )?(?:manos?|pies?)\b|\bde pie\b|\ba mano\b/g,' ');
+ for(const re of [/\b(?:en|a|al|contra) (?:(?:la|las|el|los|una?|su|sus) )*([a-z ]+)/g,/([a-z ]+)/g]){let m;re.lastIndex=0;const L=[];while((m=re.exec(t)))L.push(m[1]);
+  for(const s of L)for(const [r,p] of PARTE_TX)if(r.test(s)&&!(p==='torso'&&/\b(sac|arrastr|descuart|tir|limpi)\w*/.test(t))){const at=/\b(atras|traser[ao]|posterior)\b/.test(t)?' atras':/\b(adelante|delanter[ao])\b/.test(t)?' adelante':'',la=/\bizquierd/.test(t)?' izq':/\bderech/.test(t)?' der':'';return p+at+la}}
+ return''}
+const TIPO_P=p=>p==='cabeza'?'c':p==='torso'?'t':'m';
+const tiene=(o,p)=>p==='torso'||!(o.falta||{})[p];
+const miembros=o=>o.especie?partesDe(o).filter(p=>/^pata/.test(p)):['piernaD','piernaI'];
+// lo que se dijo con palabras pasa a una parte de ESE cuerpo. null = no la tiene
+function parteEn(o,dicha){if(!dicha)return null;const [p,...m]=String(dicha).split(' ');let L;
+ if(p==='cabeza'||p==='torso')L=[p];
+ else if(o.especie){L=p==='cola'?['cola']:miembros(o);if(p!=='cola'&&L.length>2){const at=['pata2','pata4'],ad=['pata','pata3'];if(m.includes('atras'))L=at;else if(m.includes('adelante')||p==='brazo')L=ad}}
+ else{L=p==='brazo'?['brazoD','brazoI']:['piernaD','piernaI'];if(m.includes('izq'))L.reverse()}
+ return L.find(q=>(q==='torso'||q==='cabeza'||!o.especie||partesDe(o).includes(q))&&tiene(o,q))||null}
+// cuánto le tiembla el pulso: 0 firme, 1 aterrado
+function nervios(){const p=peligro();return Math.min(1,(p?p.n*.25:0)+(R.def?.2:0)+(S.salud<50?.2:0)+((S.mk||{}).borracho!=null?.35:0)+((S.falta||{}).brazoD||(S.falta||{}).brazoI?.35:0))}
+// si nadie dijo dónde, elige él: cuanto más nervioso, más al bulto
+function elegirParte(o,arma){const L=['torso','cabeza',...miembros(o)].filter(p=>p==='torso'||tiene(o,p)&&(o.especie?p==='cabeza'?partesDe(o).includes(p):true:true)),n=nervios(),r=Math.random(),mi=L.filter(p=>TIPO_P(p)==='m');
+ if(L.includes('cabeza')&&r<.34-n*.22)return'cabeza';if(mi.length&&r>.78)return azar(mi);return'torso'}
+// chance de pegarle justo ahí
+// pedida = la parte la eligió el creador: apunta con más cuidado
+function chanceTiro(d,p,o,f,pedida){const t=TIPO_P(p);return LIM((pedida?1.08:1)*(1.04-Math.max(0,d-1.6)*.05)*f.punteria*(t==='c'?.96:t==='m'?.97:1)*(o.path&&o.path.length?.88:1)*(1-nervios()*.1)*(o.especie&&o.cm[0]<40?.75:1),.25,d<2?.97:.95)}
+// la ficha del arma según la distancia: una escopeta de lejos es otra cosa
+const efectoA=(f,d)=>f.lejos&&d>f.abre?Object.assign({},f,f.lejos):f;
+
+/* ---------- dónde está cada parte, dibujada ---------- */
+function puntoParte(o,p){if(o===S||o===R||!o.especie){const e=o===S?R:o,[c,b]=pies(e.x,e.y),caido=o!==S&&(o.mk||{}).muerto!=null||tirado(o);if(caido){const [c1,b1]=centroAcostado(e.x,e.y);return[c1+({cabeza:-72,torso:-30,brazoD:-30,brazoI:-30}[p]||35),b1-20]}
+  const l=e.dir==='l'||e.dir==='r',m=e.dir==='l'?-1:1;return{cabeza:[c+(l?2*m:0),b-74],torso:[c,b-46],brazoD:[c+(l?2*m:19),b-46],brazoI:[c-(l?0:19),b-46],piernaD:[c+(l?2*m:8),b-22],piernaI:[c-(l?0:8),b-22]}[p]||[c,b-46]}
+ const [c,b0]=puntoAnimal(o),m=o.dir==='l'?-1:1,u=medidaA(o),b=b0-(o.medio==='aire'&&!o.muerto?o.z||0:0);
+ if((o.dib||o.cuerpo)==='cuadrupedo'){const F=baseDe(o)||FORMA_A.bestia,M=o.mod||{},l=F.len*(M.largo||1)*u/2,ra=F.cu[1]*Math.PI/180,cu=F.cu[0]*(M.cuello||1)+.12,bajo=o.muerto||inmovil(o)||o.hace==='dormir';
+  const q=p==='cabeza'?[l-.16*u+Math.cos(ra)*cu*u,(1-F.pe*.36)*u+Math.sin(ra)*cu*u]:p==='cola'?[-l-.2*u,.6*u]:p==='pata'||p==='pata3'?[l-.17*u,.3*u]:/^pata/.test(p)?[-l+.17*u,.3*u]:[0,.7*u];return[c+m*q[0],b-(bajo?q[1]*.42:q[1])]}
+ const a=u*(o.cuerpo==='ave'?.55:.2);return[c+m*(p==='cabeza'?u*.4:p==='cola'?-u*.4:0),b-(p==='cabeza'?a*1.5:/^pata/.test(p)?a*.3:a)]}
+
+/* ---------- lo que le hace al cuerpo ---------- */
+// anota la herida en el lugar justo. Un tajo sangra: varios juntos lo van desangrando
+function dejarHerida(o,p,k){if(k==='corte'&&!yaNoVive(o))o.sangra=Math.min(5,(o.sangra||0)+.4);const x=Math.random()*1.2-.6,y=Math.random()*1.2-.6;
+ if(o.especie){(o.hoyos=o.hoyos||[]).push({p,x:Math.round(x*100)/100,y:Math.round(y*100)/100,k});if(o.hoyos.length>12)o.hoyos.shift();return}
+ o.her=o.her||[];const B={cabeza:[0,9,6,5],torso:[0,38,9,7],brazoD:[18,38,1,4],brazoI:[-18,38,1,4],piernaD:[8,62,3,6],piernaI:[-8,62,3,6]}[p]||[0,38,8,7];
+ o.her.push({z:p.replace(/[DI]$/,''),p,x:Math.round(B[0]+x*B[2]),y:Math.round(B[1]+y*B[3]),k:k==='hueco'?'bala':k,m:S.min});if(o.her.length>12)o.her.shift()}
+const articulo=q=>PARTE_N[q].replace(/^(el otro|la otra|la tercera|la última|otra) /,m=>/el otro/.test(m)?'un ':'una ');
+const quien=o=>o===S?'Daniel':o.especie?elA(o):o.nombre;
+// pierde una parte: sale volando, sangra mucho y de ahí en más se mueve distinto
+function perderParte(o,p,ang,revienta){if(!tiene(o,p))return false;if(revienta){(o.falta=o.falta||{})[p]=1;const [x,y]=pisoDe(o);sangrar(x,y,{n:34,fz:1.7,ang,alto:o.especie?Math.min(50,o.cm[1]/2.4):76,ab:1.1});for(let k=0;k<4;k++)tirarTrozo(k%2?'hueso':'carne',o,null,ang)}
+ else cortarParte(o,p,ang);
+ if(o.roto)delete o.roto[p];o.sangra=Math.min(5,(o.sangra||0)+(TIPO_P(p)==='m'&&p!=='cola'?1.9:.5));if(o.mk)o.mk.sangre=S.min+900;else if(o===S)ponerMarca('yo','sangre');
+ if(o.her)o.her=o.her.filter(w=>w.p!==p);if(o.hoyos)o.hoyos=o.hoyos.filter(w=>w.p!==p);caerSi(o);return true}
+function quebrarParte(o,p){if(!tiene(o,p)||(o.roto||{})[p])return false;(o.roto=o.roto||{})[p]=1;caerSi(o);return true}
+/* Un golpe o un tiro en una parte: todo lo que lastima pasa por acá. Devuelve {n, dice, mata}.
+   f = ficha del arma · base = daño si la ficha no lo dice · fuerte = golpe a fondo (puede arrancar o quebrar) */
+function herirParte(o,p,f,ang,base,fuerte){const t=TIPO_P(p),n=f.dano?f.dano[t]:base*(t==='c'?1.35:t==='m'?.75:1),Q=PARTE_N[p]?articulo(p):'',c=Cap(quien(o));let dice='',mata=false;
+ if(fuerte&&f.corta&&p!=='torso'&&Math.random()<f.corta*(t==='c'&&!f.dano?.35:1)){const rev=t==='c'&&!!f.dano;if(perderParte(o,p,ang,rev)){mata=t==='c';dice=rev?'le revienta la cabeza':'le arranca '+Q}}
+ else{dejarHerida(o,p,f.deja);
+  if(fuerte&&f.quiebra&&t==='m'&&p!=='cola'&&Math.random()<f.quiebra&&quebrarParte(o,p))dice='le quiebra '+Q;
+  else if(fuerte&&f.quiebra&&t==='c'&&Math.random()<f.quiebra){dice='lo deja aturdido';o.aturd=S.min+5}
+  else{const en=t==='c'?'en la cabeza':t==='t'?(o.especie?'en el lomo':'en el pecho'):'en '+Q;dice={hueco:'le hace un hueco '+en,boquete:'le abre un boquete '+en,perdigones:'lo llena de perdigones '+en}[f.deja]||'';if(t==='c'&&f.dano&&n>=100&&Math.random()<.9)mata=true}
+  if(f.dano)o.sangra=Math.min(5,(o.sangra||0)+(f.deja==='boquete'?1.6:f.deja==='perdigones'?.8:.45))}
+ if(f.dano&&o.mk)o.mk.sangre=Math.max(o.mk.sangre||0,S.min+500);
+ return{n:mata?Math.max(n,999):Math.min(n,t==='c'&&f.dano?95:n),dice:dice&&{dice,c},mata}}
+
+/* ---------- cómo se mueve el que perdió algo ---------- */
+// 1 = normal · 0 = no se puede levantar
+function movilidad(o){const f=o.falta||{},r=o.roto||{},L=miembros(o);if(!L.length)return 1;const pe=L.filter(p=>f[p]).length,q=L.filter(p=>!f[p]&&r[p]).length;if(!pe&&!q)return 1;
+ if(!o.especie)return pe>=2?.14:pe+q>=2?.2:pe?.38:.55;
+ if(L.length<=2&&L.length>0&&o.cuerpo!=='cuadrupedo'&&o.medio==='aire')return 1;return pe+q*.5>=2?0:pe?.45:q>1?.4:.6}
+const inmovil=o=>!!o.especie&&!o.muerto&&movilidad(o)===0;
+// una persona sin las dos piernas anda por el piso
+const tirado=o=>{const f=o.falta||{};return!o.especie&&!!f.piernaD&&!!f.piernaI};
+function caerSi(o){if(o.especie&&inmovil(o)){o.path=[];o.sobre=null;o.oculto=null}else if(o===S)R.run=false}
+// se desangra de a poco; de a poco también para
+function sangradoMinuto(){for(const o of [S,...personasVivas(),...vivosA()]){if(o.aturd&&o.aturd<=S.min)delete o.aturd;if(!(o.sangra>0)||(o.mk||{}).muerto!=null)continue;const n=o.sangra;o.sangra=n<.08?0:n*.965;
+  if(o===S){if(!S.dead)danar(n*.55,'Se desangró',0,1)}else if(o.especie){o.vida-=n;if(o.vida<=0)matarAnimal(o,'desangrado')}else danarPersona(o,n*.55,'se desangró')}}
+// lo que se ve de lejos, para la IA y para el jugador
+function cuerpoTexto(o){const f=o.falta||{},r=o.roto||{},L=[],c={};for(const p in f)if(f[p]){const k=p.replace(/[\dDI]+$/,'');c[k]=(c[k]||0)+1}
+ for(const k in c)L.push('sin '+(k==='cabeza'?'cabeza':c[k]>1?c[k]+' '+k+'s':(k==='brazo'?'un ':'una ')+k));const q=Object.keys(r).filter(p=>r[p]);if(q.length)L.push('con '+(q.length>1?q.length+' huesos rotos':(/brazo/.test(q[0])?'un brazo quebrado':'una pata quebrada'.replace('pata',o.especie?'pata':'pierna'))));
+ const H=(o.especie?o.hoyos||[]:o.her||[]),b=H.filter(w=>w.k==='hueco'||w.k==='bala').length,g=H.filter(w=>w.k==='boquete').length,s=H.filter(w=>w.k==='perdigones').length;if(b)L.push('con '+(b>1?b+' balazos':'un balazo'));if(g)L.push('con un boquete de escopeta');if(s)L.push('lleno de perdigones');
+ if(inmovil(o)||tirado(o))L.push('no se puede levantar');else if(o.especie&&!o.muerto&&movilidad(o)<1)L.push('rengueando');return L.join(', ')}
+
+/* ---------- disparar: apunta, tira, el arma patea, y se ve dónde pegó ---------- */
+const yaNoVive=o=>o===S?!!S.dead:o.especie?!!o.muerto:(o.mk||{}).muerto!=null;
+function msApuntar(a){const p=a.tg&&a.tg.p;return p&&!yaNoVive(p)&&(p.hace==='atacar'||(p.g||{}).enojo>=60)?480:950}
+function prepararTiro(a){const p=a.tg.p;a.fa=ficha(claseCosa(a.tool));if(!a.fa.dano)a.fa=ficha('pistola');if(!p)return;
+ const dicha=a.parteT,q=parteEn(p,dicha);if(dicha&&!q&&!a.avisoP){a.avisoP=1;log('s',Cap(quien(p))+' ya no tiene '+(/cola/.test(dicha)?'cola':/brazo/.test(dicha)?'brazos':/pata/.test(dicha)?'patas':'eso')+': le apunta al cuerpo.')}
+ a.parte=q||(dicha?'torso':elegirParte(p,a.fa));a.punto=puntoParte(p,a.parte)}
+function tirar(a){const f0=a.fa,p=a.tg.p,now=performance.now();R.flashT=now;R.tiro={t:now,a:a.punto||[a.px,a.py],de:a.boca,k:f0.larga?1:0};R.hitShake=now+90+f0.retroceso*18;asustarRuido(p);
+ if(!p){spawnParts(a.px,a.py,f0.larga?16:8,'#8b5a33');return}
+ const d=Math.hypot(p.x-R.x,p.y-R.y),f=efectoA(f0,d),ang=anguloDe(R,p);let q=a.parte,ok=Math.random()<chanceTiro(d,q,p,f,a.parteT)||yaNoVive(p);
+ // errarle por poco: pega en otro lado del cuerpo, o sigue de largo
+ if(!ok&&q!=='torso'&&Math.random()<.55){q='torso';ok=true}
+ if(!ok){erraTiro(a,ang,f0);return}
+ a.parte=q;a.punto=puntoParte(p,q);R.tiro.a=a.punto;a.dio=1;
+ const muerto=yaNoVive(p),x=a.punto[0],y=pisoDe(p)[1],lod=p.especie?LIM(p.cm[0]/110,.35,1.3):1;
+ golpeV.set(llave(p),{t:reloj(),dx:Math.cos(ang)<0?-1:1,k:1});R.tipoG='exacto';R.angG=ang;R.tG=reloj();
+ sangrar(x,y,{n:Math.round((f.deja==='hueco'?18:f.deja==='boquete'?52:26)*lod),fz:f.deja==='boquete'?1.7:1.3,ang,alto:Math.max(4,y-a.punto[1]),ab:f.deja==='perdigones'?.8:.35});charco(x,y,5*lod,(f.deja==='boquete'?30:18)*lod);
+ const r=herirParte(p,q,f,ang,40,1);a.res=r;if(f.deja==='boquete'&&q==='torso')tripas(p,2,ang);if(d<2)S.salp=Math.min(12,(S.salp||0)+(f0.larga?3:1));
+ if(r.dice)log('a','Daniel le dispara '+(p.especie?alA(p):'a '+p.nombre)+' con '+a.tool.n+': '+r.dice.dice+'.');
+ if(muerto)return;
+ if(p.especie){if(a.res.n>=30&&p.car!=='agresivo')hito('Le disparé '+alA(p),4,-10,p.nombre);a.huye=atacarAnimal(p,r.n)}
+ else{hito('Le disparé a '+p.nombre+(a.tool?' con '+a.tool.n:''),5,-20,p.nombre);danarPersona(p,r.n,'de un tiro');if(p.mk.muerto==null){ponerMarca(a.tg,'herido');p.huir=1;p.next=0}}}
+// la bala sigue de largo y pega en lo primero que encuentra atrás
+function erraTiro(a,ang,f){log('a','Le erra el tiro.');let x=a.tg.p.x,y=a.tg.p.y;for(let k=0;k<40;k++){x+=Math.cos(ang)*.35;y+=Math.sin(ang)*.35;const o=OBJ.find(o=>!MED[o.id].pared&&x>=o.x-.4&&x<o.x+o.w-.6&&y>=o.y-.4&&y<o.y+o.h-.6);
+  if(o){ponerMarca({f:o},'agujero');const c=cajaDe(o);R.tiro.a=[c.X+c.W/2,c.Y+c.H/2];spawnParts(...R.tiro.a,8,'#8b5a33');if(FRAGIL_M.includes(o.id)&&f.larga)setState({f:o},'roto');log('s','La bala le pegó a '+o.n.toLowerCase()+'.');break}
+  if(x<0||x>GW||y<.6||y>GH){R.tiro.a=[LIM(x*T+30,2,VW-2),LIM(y*T+OY,40,VH-4)];spawnParts(...R.tiro.a,6,'#c9b79a');break}}
+ const p=a.tg.p;if(p.especie&&!p.muerto){p.espera=0;if(p.g.miedo<60)p.g.enojo=Math.min(100,p.g.enojo+(fierezaA(p)?45:0));decidirAnimal(p)}else if(!p.especie){p.huir=1;p.next=0}}
+const FRAGIL_M=['tele','ventana','inodoro','lavabo'];
+// un tiro adentro de un monoambiente asusta a todos
+function asustarRuido(menos){for(const a of vivosA())if(a!==menos&&!a.oculto){if(fierezaA(a)===2)a.g.enojo=Math.min(100,a.g.enojo+15);else a.g.miedo=Math.min(100,a.g.miedo+70);if(a.hace==='dormir'){a.g.cansancio=Math.min(a.g.cansancio,14);a.hace='quieto';a.hasta=0}decidirAnimal(a)}
+ for(const p of personasVivas())if(p!==menos&&!yaNoVive(p)&&!p.huir)p.asusta=S.min+20}
+function finTiro(a){const p=a.tg.p;R.receta=null;R.act=null;if(p.especie)p.espera=0;if(p.aturd)p.espera=p.aturd;S.needs.animo=Math.max(0,S.needs.animo-2);avanzarMetas({name:a.nombre,desc:'disparar '+(p.nombre||'')});
+ // lo que Daniel sabe de lo que acaba de pasar
+ if(!yaNoVive(p))S.heard.push(a.dio?'Le disparaste '+(p.especie?alA(p):'a '+p.nombre)+(a.res&&a.res.dice?': '+a.res.dice.dice.replace(/^le /,'le '):'')+'. Sigue vivo'+(cuerpoTexto(p)?' ('+cuerpoTexto(p)+')':'')+'.':'Le erraste el tiro '+(p.especie?alA(p):'a '+p.nombre)+'.');
+ save();renderItems();renderTop();while(R.cola&&R.cola.length&&!nuevaAccion(R.cola.shift()));}
+
+/* ---------- lo que el creador dice que le pasó a alguien ("le pegan un tiro en la pierna a Daniel") ---------- */
+function heridaDirector(h){const n=da(h.a||'daniel'),o=/^dan/.test(n)?S:(findTarget(h.a)||{}).p;if(!o||o===S&&S.dead)return null;const con=da(h.con||'');
+ if(/^(cur|san|nada|recuper)/.test(con)){o.falta=o.roto=null;o.her=[];o.hoyos=[];o.tajos=0;o.sangra=0;if(o.mk)for(const k of ['sangre','herido','quemadura'])delete o.mk[k];if(o===S)curar(100);else if(o.especie)o.vida=o.vidaMax;else o.salud=100;return quien(o)+' está entero y curado'}
+ const c=claseCosa({n:con}),f=c==='cosa'?ficha('arma de golpe'):ficha(c),p=parteEn(o,parteDicha(h.parte||''))||'torso',ang=Math.random()*6.28,[x,y]=pisoDe(o);R.tipoG='exacto';R.tG=reloj();R.angG=ang;
+ golpeV.set(llave(o),{t:reloj(),dx:1,k:1});if(f.deja!=='golpe')sangrar(x,y,{n:f.larga?45:20,fz:1.4,ang,alto:o.especie?20:p==='cabeza'?74:40});const r=herirParte(o,p,f,ang,40,1),de=f.dano?'Lo mataron de un tiro':'Lo mataron de un golpe';
+ if(o===S){ponerMarca('yo','herido');danar(r.n,de,0,1);R.hitShake=performance.now()+200}else if(o.especie)atacarAnimal(o,r.n);else danarPersona(o,r.n,f.dano?'de un tiro':'por las heridas');
+ return Cap(quien(o))+': '+(r.dice?r.dice.dice.replace(/^le /,'le '):'recibe el golpe')}
+
+/* ---------- dibujar la puntería ---------- */
+function dibujarPunteria(t){const a=R.receta,now=performance.now();
+ if(a&&a.nombre==='disparar'&&a.fase==='golpes'&&!a.n&&a.punto){if(a.tg.p)a.punto=puntoParte(a.tg.p,a.parte);const [x,y]=a.punto,u=LIM(1-(a.next-now)/(a.ms||1),0,1),r=Math.round(17-u*9),v=nervios()*4*(1-u*.6),X=Math.round(x+Math.sin(t/90)*v),Y=Math.round(y+Math.cos(t/70)*v),[bx,by]=a.boca||[R.x*T+30,R.y*T+OY],n=Math.hypot(X-bx,Y-by);
+  for(let k=14;k<n-r;k+=11)P('rgba(255,70,50,.55)',Math.round(bx+(X-bx)*k/n)-1,Math.round(by+(Y-by)*k/n)-1,3,3);
+  for(const [q,w] of [[-1,-1],[1,-1],[-1,1],[1,1]]){P('#fff',X+q*r-(q>0?5:0),Y+w*r,6,2);P('#fff',X+q*r,Y+w*r-(w>0?5:0),2,6)}P('#ff3b2e',X-1,Y-1,3,3)}
+ const s=R.tiro;if(s&&now-s.t<110&&now>=s.t){const [bx,by]=s.de||[R.x*T+30,R.y*T+OY],[x,y]=s.a;linea('rgba(255,236,170,.9)',bx,by,x,y,s.k?4:2);O('#fff3c0',Math.round(x)-7,Math.round(y)-7,14,14)}
+ else if(s&&now-s.t>=110)R.tiro=null}
 
 // COMBATE — Pelear hasta el final, forcejear en el piso, descuartizar, sacar un cuerpo, y reaccionar como una persona al peligro
 const fierezaA=a=>ESPECIES[a.especie]?ESPECIES[a.especie].fiereza:a.car==='agresivo'?2:1;
@@ -1786,15 +2030,15 @@ const enPelea=a=>!!(R.def&&R.def.a===a);
 /* ---------- cada golpe cuenta ---------- */
 // true = el gesto terminó ahí (el animal cayó, o a Daniel lo interrumpieron)
 function golpeAnimal(rc,last){const p=rc.tg.p,n=rc.g.n;
- if(!last&&p.vel>=4&&p.fuerza>=2&&rc.nombre!=='disparar'&&Math.random()<.16){p.muerde=0;spawnParts(p.x*T+30,p.y*T+OY+44,5,'#c9b79a');p.x=Math.max(0,Math.min(GW-1,p.x+(Math.random()<.5?-.25:.25)));return false}
+ if(!last&&p.vel>=4&&p.fuerza>=2&&!inmovil(p)&&!(p.aturd>S.min)&&Math.random()<.16*movilidad(p)){p.muerde=0;spawnParts(p.x*T+30,p.y*T+OY+44,5,'#c9b79a');p.x=Math.max(0,Math.min(GW-1,p.x+(Math.random()<.5?-.25:.25)));return false}
  golpeCarne(rc,last);if(last)return false;
- p.vida-=DANO_A[rc.nombre]/n;p.mk.herido=S.min+600;if(p.vida<=0)return true;
+ p.vida-=DANO_A[rc.nombre]/n*(rc.parte==='cabeza'?1.35:rc.parte&&rc.parte!=='torso'?.75:1);p.mk.herido=S.min+600;if(p.vida<=0)return true;
  // herido y a un paso: a veces devuelve el golpe en el momento
  if(p.fuerza>=2&&(p.car!=='docil'||fierezaA(p)>0)&&!S.dead&&Math.random()<.04+p.fuerza*.04)animalMuerde(p);
  return R.receta!==rc}
 // persigue al animal hasta tenerlo a tiro. true = ya puede pegar
-function alcanzarAnimal(rc){const p=rc.tg.p,now=performance.now(),d=Math.hypot(p.x-R.x,p.y-R.y),tiro=rc.nombre==='disparar';
- if(d<=(tiro?5:1.7)){if(R.path.length>1)R.path=R.path.slice(0,1);if(R.path.length)return false;p.espera=S.min+20;p.path=[];p.oculto=null;turnTo(p.x,p.y);const c=centroDe(rc.tg);rc.px=c[0];rc.py=c[1];return true}
+function alcanzarAnimal(rc){const p=rc.tg.p,now=performance.now(),d=Math.hypot(p.x-R.x,p.y-R.y),tiro=rc.nombre==='disparar',fA=tiro&&rc.tool?ficha(claseCosa(rc.tool)):null;
+ if(d<=(tiro?(fA&&fA.dano?fA.comodo:4.5):1.7)){if(R.path.length>1)R.path=R.path.slice(0,1);if(R.path.length)return false;p.espera=S.min+20;p.path=[];p.oculto=null;turnTo(p.x,p.y);const c=centroDe(rc.tg);rc.px=c[0];rc.py=c[1];return true}
  R.run=true;if(now>(rc.rep||0)||!R.path.length){rc.rep=now+420;rc.tries=(rc.tries||0)+1;const q=alLado(p);if(q&&llega(q))R.path=bfs(tile(),q)||[];
   if(rc.tries>60){log('s','No lo pudo alcanzar.');cancelarReceta();R.def=null}}
  return false}
@@ -1869,10 +2113,10 @@ const animalesLinea=()=>((S.animales||[]).length?'Animales: '+animalesTexto()+'.
 
 /* ---------- el peligro no se ignora ---------- */
 // 2 = uno bravo y fuerte anda suelto · 1 = una bestia mansa, pero recién llegada y sin confianza
-function peligro(){if(S.dead)return null;let m=null;for(const a of S.animales||[]){if(a.muerto||a.hace==='irse'||(a.medio==='agua'&&!hasCond('inundacion')))continue;
-  const n=a.hace==='atacar'&&a.fuerza>=2?2:a.car==='agresivo'&&a.fuerza>=3&&a.trato<2?2:a.fuerza>=4&&fierezaA(a)===2&&a.trato<2&&a.nacio!=null&&S.min-a.nacio<90?1:0;if(n&&(!m||n>m.n||(n===m.n&&a.fuerza>m.a.fuerza)))m={n,a}}
+const nivelPeligro=a=>a.muerto||a.hace==='irse'||(a.medio==='agua'&&!hasCond('inundacion'))?0:a.hace==='atacar'&&a.fuerza>=2?2:a.car==='agresivo'&&a.fuerza>=3&&a.trato<2?2:a.fuerza>=4&&fierezaA(a)===2&&a.trato<2&&a.nacio!=null&&S.min-a.nacio<90?1:0;
+function peligro(){if(S.dead)return null;let m=null;for(const a of S.animales||[]){
+  const n=Math.min(nivelPeligro(a),inmovil(a)?1:2);if(n&&(!m||n>m.n||(n===m.n&&a.fuerza>m.a.fuerza)))m={n,a}}
  return m}
-const RUTINA=new Set(['cocinar','practicar_fotos','editar_fotos','editar_video','ver_tele','navegar_internet','regar_planta','tomar_mate','mirar_ventana','descansar','dormir','ducharse','lavarse','comer','tomar_algo']);
 // comer o dormir cuando ya no da más se puede, aunque el bicho siga ahí
 const necesita=(n,seguir)=>n==='comer'||n==='cocinar'?S.needs.hambre<(seguir?60:28):n==='dormir'?S.needs.energia<(seguir?45:18):n==='lavarse'?lastimado():false;
 function urgenteTexto(){const p=peligro(),L=[];if(p)L.push('PELIGRO: hay '+unA(p.a)+' suelto en tu cuarto'+(p.n>1?', bravo':', tranquilo por ahora')+'. Nada de rutina: reaccioná como cualquier persona (susto, alejarte, armarte, esconderte, pedir ayuda, pelear) y decilo.');
@@ -1880,21 +2124,24 @@ function urgenteTexto(){const p=peligro(),L=[];if(p)L.push('PELIGRO: hay '+unA(p
  return L.length?L.join('\n')+'\n':''}
 const DICE_P={2:['No te muevas… no te muevas…','¿Cómo carajo entró esto acá?','Tranquilo, bicho… tranquilo…','Me va a matar. Me va a matar.','Si me tiro por la ventana, ¿llego?','Que alguien me ayude, por favor.'],1:['Parece tranquilo… parece.','Bueno. Esto está pasando de verdad.','No lo mires a los ojos, Daniel.','Capaz si no hago ruido se va.','¿A quién llamo por una cosa así?']};
 // sin IA: hace algo creíble y distinto cada vez
-function reaccionPeligro(p){const a=p.a,k=R.peliK=(R.peliK||0)+1,ar=armaCerca(),de=tile();S.plan=[];R.emo=p.n>1?'aterrado':'nervioso';R.path=[];
- const lejos=()=>{const L=alcanzables(de).sort((x,y)=>Math.hypot(y[0][0]-a.x,y[0][1]-a.y)-y[1]*.12-Math.hypot(x[0][0]-a.x,x[0][1]-a.y)+x[1]*.12);return L.length?L[Math.min(L.length-1,Math.floor(Math.random()*4))][0]:de};
- const va=(desc,fin,left,extra)=>{R.act=Object.assign({name:'accion_libre',desc,obj:null,left,pose:'normal',faced:1,src:'peligro'},extra);R.path=fin&&llega(fin)?bfs(tile(),fin)||[]:[];R.run=p.n>1;R.mira={x:a.x,y:a.y,t:performance.now()+left*1000+4000};log('a',Cap(desc)+'.')};
- const cerca=Math.hypot(a.x-R.x,a.y-R.y)<3.2;
- if(p.n>1&&ar&&ar[0].where!=='inv'){const i=ar[0],l=itemLoc(i);va('agarrar '+i.n+' por si '+elA(a)+' se le viene encima',l,3,{grab:i,item:i})}
+function reaccionPeligro(p){const a=p.a,k=R.peliK=(R.peliK||0)+1,ar=armaCerca(),de=tile();S.plan=[];R.emo=p.n>1?'aterrado':'nervioso';R.path=[];const L=amenazas(R),lejos=()=>elegirLugar(R)||de;
+ const va=(desc,fin,left,extra)=>{R.act=Object.assign({name:'accion_libre',desc,obj:null,left,pose:'normal',faced:1,src:'peligro',vigila:1},extra);R.path=fin&&llega(fin)?camino(de,fin,R,L):[];R.run=p.n>1;R.mira={x:a.x,y:a.y,t:performance.now()+left*1000+4000};log('a',Cap(desc)+'.')};
+ const cerca=riesgo(de[0],de[1],L)>=MIEDO_R,pu=OBJ.find(o=>o.id==='puerta').u,seguro=(q,m)=>q&&llega(q)&&riesgoCamino(camino(de,q,R,L),L)<m;
+ // va a buscar el arma solo si llega sin pasarle por al lado
+ if(p.n>1&&ar&&ar[0].where!=='inv'&&seguro(itemLoc(ar[0]),1.1)){const i=ar[0],l=itemLoc(i);va('agarrar '+i.n+' por si '+elA(a)+' se le viene encima',l,3,{grab:i,item:i,vigila:0})}
  else if(cerca||k%5===1)va('alejarse despacio '+delA(a)+' sin sacarle los ojos de encima',lejos(),5);
- else if(k%5===2&&p.n>1){const o=OBJ.filter(o=>HIDE.includes(o.id)&&usoDe(o,de)&&llega(usoDe(o,de))).sort((x,y)=>Math.hypot(y.x-a.x,y.y-a.y)-Math.hypot(x.x-a.x,x.y-a.y))[0];va('esconderse '+delA(a),o?usoDe(o,de):null,7,o?{pose:'esconderse',hide:o,obj:o}:{pose:'temblar'})}
- else if(k%5===3)va('mirar la puerta y calcular si llega antes que '+elA(a),OBJ.find(o=>o.id==='puerta').u,4);
- else if(k%5===4)va('llamar por teléfono para pedir ayuda',null,5);
+ else if(k%5===2&&p.n>1){const o=OBJ.filter(o=>HIDE.includes(o.id)&&usoDe(o,de)&&llega(usoDe(o,de))&&!ocupado(o)&&riesgo(...usoDe(o,de),L)<MIEDO_R).sort((x,y)=>riesgo(...usoDe(x,de),L)-riesgo(...usoDe(y,de),L))[0];va('esconderse '+delA(a),o?usoDe(o,de):null,7,o?{pose:'esconderse',hide:o,obj:o,vigila:0}:{pose:'temblar'})}
+ else if(k%5===3)va('mirar la puerta y calcular si llega antes que '+elA(a),seguro(pu,.7)?pu:null,4);
+ else if(k%5===4)va('llamar por teléfono para pedir ayuda, sin darle la espalda '+alA(a),lejos(),5);
  else va('quedarse quieto, sin respirar, mirando '+alA(a),null,4,{pose:p.n>1?'temblar':'normal'});
  if(k%2){const t=azar(DICE_P[p.n].filter(x=>!S.frases.includes(x)))||'';if(t){S.frases.push(t);if(S.frases.length>8)S.frases.shift();log('p',t);bubble(t,true)}}
  renderTop()}
+// lo que está haciendo parado lo sigue haciendo, pero corriéndose si la bestia se le acerca, y sin sacarle los ojos de encima
+function tomarDistancia(){if(R.receta||R.def||R.path.length||R.lucha||R.arr||S.desm)return;const L=amenazas(R).sort((x,y)=>Math.hypot(x.x-R.x,x.y-R.y)-Math.hypot(y.x-R.x,y.y-R.y)),[x,y]=tile(),r=riesgo(x,y,L);if(!L.length)return;R.mira={x:L[0].x,y:L[0].y,t:performance.now()+2500};if(r<MIEDO_R||R.act&&R.act.vigila===2)return; // 2 = se lo pidió el creador: tiembla, pero se queda
+ const p=elegirLugar(R);if(p&&riesgo(p[0],p[1],L)<r-.08){R.path=camino([x,y],p,R,L);R.run=r>.8}}
 // cada minuto: si aparece un peligro grande, larga lo que hacía; y no convive con un muerto como si nada
-function peligroMinuto(){const p=peligro(),a=R.act;
- if(p&&p.n>1&&a&&RUTINA.has(a.name)&&!R.receta&&!R.def&&a.src!=='dir'&&a.src!=='auto'&&!(necesita(a.name,1)&&p.a.hace!=='atacar')){R.act=null;R.path=R.path.slice(0,1);S.plan=[];R.pending=true;return}
+function peligroMinuto(){const p=peligro(),a=R.act;if(p&&a&&a.vigila)tomarDistancia();
+ if(p&&p.n>1&&a&&(ficha(claseAct(a.name)).calma||a.obj&&!a.hide&&!a.arr&&riesgoEn(tile())>=MIEDO_R)&&!R.receta&&!R.def&&a.src!=='dir'&&a.src!=='auto'&&!(necesita(a.name,1)&&p.a.hace!=='atacar')){R.act=null;R.path=R.path.slice(0,1);S.plan=[];R.pending=true;return}
  if(p||R.receta||R.def||R.hit||R.think||R.arr||S.desm||S.heard.length||S.cond.length||(R.orden&&R.orden.length)||a&&(a.src==='dir'||a.name==='dormir'||a.cura||a.limpia||a.slide))return;
  const m=(S.animales||[]).find(x=>x.muerto&&x.cm[0]>=20&&x.sacarA&&S.min>=x.sacarA);if(!m)return;m.sacarA=S.min+90;if(R.bici)bajarBici();R.act=null;R.path=[];
  const t=querido(m)?'Perdoname, '+m.nombre+'… no te puedo dejar ahí.':m.cm[0]>160&&!m.destro?'Entero no sale por esa puerta. Tengo que cortarlo.':'No puedo seguir viviendo con eso ahí tirado.';log('p',t);bubble(t,true);nuevaAccion({gesto:'sacar',blanco:m.nombre})}
@@ -1905,7 +2152,7 @@ function trasMatar(a){if(S.dead||S.desm||querido(a)||a.destro)return false;const
  if(Math.random()>(S.humor<35?.6:S.humor>70?.2:.35))return false;R.def=null;const t=azar(['¡¿Te gustó?! ¡¿Eh?! ¡Tomá!','¡Casi me matás, hijo de puta!','No. No te vas a levantar más.']);log('d','“'+t+'”');bubble(t,false);return!!nuevaAccion({gesto:'descuartizar',blanco:a.nombre,arma:w[0].n})}
 
 // DEFENSA — Lo que hace Daniel solo cuando un animal lo ataca: pelea o escapa, sin esperar a la IA
-const ARMAS_D=[[/pistola|revolver|escopeta|fusil|rifle/,'disparar'],[/machete|cuchillo|navaja|espada|katana|puñal/,'apuñalar'],[/bate|martillo|palo|hacha|escoba|pala/,'golpear']];
+const ARMAS_D=[[/pistola|revolver|escopeta|fusil|rifle|carabina/,'disparar'],[/machete|cuchillo|navaja|espada|katana|punal|daga/,'apuñalar'],[/bate|martillo|palo|hacha|escoba|pala/,'golpear']];
 // la mejor arma que tenga encima o a pocos pasos: [cosa, gesto]
 function armaCerca(){for(const [re,g] of ARMAS_D){const L=S.items.filter(i=>re.test(da(i.n))&&!(i.dmg>=2)&&!pesado(i)&&GESTOS[g].arma.test(norm(i.n))).filter(i=>{if(i.where==='inv')return true;const l=itemLoc(i);return l&&llega(l)&&(bfs(tile(),l).length<=5)});
   if(L.length)return[L.find(i=>i.where==='inv')||L[0],g]}
@@ -1919,15 +2166,19 @@ function defenderse(a){if(S.dead||S.desm||!a||a.muerto||a.obj||R.lucha)return;co
  if(Math.random()<p){const r=nuevaAccion(ar?{gesto:ar[1],arma:ar[0].n,blanco:a.nombre,def:1}:{gesto:'pegarle',blanco:a.nombre,def:1});if(r)return}
  escaparDe(a)}
 // corre al lugar más lejos del animal, prefiriendo los que no quedan encerrados
-function escaparDe(a){const L=alcanzables(tile()).filter(([p])=>Math.hypot(p[0]-a.x,p[1]-a.y)>3).map(([p,n])=>[Math.hypot(p[0]-a.x,p[1]-a.y)-n*.15+Math.random()*2,p]).sort((x,y)=>y[0]-x[0]);
+function escaparDe(a){const m=amenazas(R).some(z=>z.o===a)?elegirLugar(R):null,L=m&&Math.hypot(m[0]-a.x,m[1]-a.y)>3?[[0,m]]:alcanzables(tile()).filter(([p])=>Math.hypot(p[0]-a.x,p[1]-a.y)>3).map(([p,n])=>[Math.hypot(p[0]-a.x,p[1]-a.y)-n*.15+Math.random()*2,p]).sort((x,y)=>y[0]-x[0]);
  R.act={name:'accion_libre',desc:'escapar '+delA(a),obj:null,left:3,pose:'normal',faced:1,escapa:1};
- if(L.length){R.path=bfs(tile(),L[0][1]);R.run=true}else{R.act.desc='cubrirse';R.act.pose='cubrirse'}
+ if(L.length){R.path=irDaniel(L[0][1]);R.run=true}else{R.act.desc='cubrirse';R.act.pose='cubrirse'}
  if(!R.def.dijo){R.def.dijo=1;log('a','Escapa '+delA(a)+'.')}renderTop()}
-function defensaTick(){const d=R.def;if(!d)return;const a=d.a,now=performance.now();
+// se le viene encima y tiene con qué: no espera el primer zarpazo dándole la espalda, se planta y lo recibe
+function plantarse(){if(S.dead||S.desm||R.think||R.freeze||R.receta||R.lucha||R.bici||R.arr||R.hit||R.act&&(R.act.src==='dir'||R.act.escapa))return;
+ const a=vivosA().find(a=>a.hace==='atacar'&&!a.obj&&!inmovil(a)&&Math.hypot(a.x-R.x,a.y-R.y)<4.5);if(!a)return;const f=S.items.filter(i=>i.where==='inv'&&!(i.dmg>=2)).map(i=>ficha(claseCosa(i))).filter(f=>f.gesto).sort((x,y)=>y.alcance-x.alcance)[0];
+ if(f&&Math.hypot(a.x-R.x,a.y-R.y)<(f.dano?4.5:2.6))defenderse(a)}
+function defensaTick(){const d=R.def;if(!d){plantarse();return}const a=d.a,now=performance.now();
  if(S.dead){R.def=null;return}if(R.lucha)return;
  if(a.muerto&&a.recien&&!R.receta){a.recien=0;if(trasMatar(a))return}
  // una pelea que le pediste sigue hasta que uno cae o el otro se va
- if(d.orden&&!a.muerto&&(S.animales||[]).includes(a)&&now-d.t0<180000){if(R.receta||R.think||now<(d.sig||0))return;d.sig=now+250;R.path=[];if(!nuevaAccion({gesto:d.gesto,arma:d.arma,blanco:a.nombre,def:1})&&++d.falla>8)d.orden=0;return}
+ if(d.orden&&!a.muerto&&(S.animales||[]).includes(a)&&now-d.t0<180000){if(R.receta||R.think||now<(d.sig||0))return;d.sig=now+250;R.path=[];if(!nuevaAccion({gesto:d.gesto,arma:d.arma,blanco:a.nombre,parte:d.parte,def:1})&&++d.falla>8)d.orden=0;return}
  const sigue=!a.muerto&&(S.animales||[]).includes(a)&&a.hace==='atacar'&&!a.obj;
  if(!sigue||now-d.t0>60000){if(R.receta)return;R.def=null;R.run=false;if(R.act&&R.act.escapa)R.act=null;if(!S.dead)R.pending=true;return}
  if(R.receta||R.path.length||R.think)return;
@@ -1956,16 +2207,20 @@ function traerPersona(nombre,lugar){
 function sacarPersona(nombre){const p=buscarPersona(nombre);if(p){p.presente=0;log('s',p.nombre+' se fue.');renderTop();return p}return null}
 function personasTick(dt){
  for(const p of (S.personas||[])){
-  if(!p.presente||(p.mk&&p.mk.muerto))continue;
+  if(!p.presente||(p.mk&&p.mk.muerto!=null)||p.aturd>S.min)continue;
   if(p.path.length&&blocked(...p.path[0])){p.path=[];p.x=Math.round(p.x);p.y=Math.round(p.y);p.next=0}
-  if(p.path.length){const [tx,ty]=p.path[0],dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy),v=(p.huir?5:2.2)*dt;
+  if(p.path.length){const [tx,ty]=p.path[0],dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy),v=(p.huir?5:2.2)*movilidad(p)*dt;
    if(Math.abs(dx)>Math.abs(dy))p.dir=dx>0?'r':'l';else if(dy)p.dir=dy>0?'d':'u';
    if(d<=v){p.x=tx;p.y=ty;p.path.shift()}else{p.x+=dx/d*v;p.y+=dy/d*v}
    if(!p.path.length&&p.huir){p.presente=0;log('s',p.nombre+' se fue corriendo.');continue}}
-  else if(p.huir){p.path=bfs([Math.round(p.x),Math.round(p.y)],OBJ.find(o=>o.id==='puerta').u)||[];if(!p.path.length){p.presente=0;log('s',p.nombre+' se fue.');continue}}
+  else if(p.huir){p.path=camino([Math.round(p.x),Math.round(p.y)],OBJ.find(o=>o.id==='puerta').u,p)||[];if(!p.path.length){p.presente=0;log('s',p.nombre+' se fue.');continue}}
   else if(performance.now()>(p.next||0)){p.next=performance.now()+7000+Math.random()*9000;
-   const f=freeFloorNear(1+Math.floor(Math.random()*10),2+Math.floor(Math.random()*8));p.path=bfs([Math.round(p.x),Math.round(p.y)],f)||[]}}
+   const f=freeFloorNear(1+Math.floor(Math.random()*10),2+Math.floor(Math.random()*8));const L=amenazas(p),q=L.length&&riesgo(f[0],f[1],L)>.2?elegirLugar(p,{cerca:f}):f;if(q)p.path=camino([Math.round(p.x),Math.round(p.y)],q,p,L)||[]}}
 }
+// con una bestia cerca nadie se queda al lado: se corre a donde haya más distancia, y si la atacan se va
+function personasMinuto(){for(const p of personasVivas()){if((p.mk||{}).muerto!=null||p.huir||R.receta&&R.receta.tg&&R.receta.tg.p===p)continue;if(p.asusta&&p.asusta<=S.min)delete p.asusta;
+  const L=amenazas(p);if(!L.length)continue;const x=Math.round(p.x),y=Math.round(p.y),f=p.path.length?p.path[p.path.length-1]:[x,y];if(riesgo(f[0],f[1],L)<MIEDO_R)continue;
+  const q=elegirLugar(p);if(q&&(q[0]!==x||q[1]!==y)&&riesgo(q[0],q[1],L)<riesgo(x,y,L)-.05){p.path=camino([x,y],q,p,L)||[];p.next=performance.now()+9000;if(!p.corrio||S.min-p.corrio>30)log('s',p.nombre+' se aleja, asustada.');p.corrio=S.min}}}
 
 // SANGRE — Salpicaduras con dirección, charcos que crecen, huellas, heridas en el cuerpo, partes cortadas y limpieza
 /* S.sangre = manchas del cuarto {k,x,y,r,s,m}: k = g gota, c charco (crece hasta R), h huella, l línea de salpicadura, w pared.
@@ -2014,10 +2269,12 @@ function herir(o,k,zona){o.her=o.her||[];const z=zona||azar(['torso','torso','to
  o.her.push({z,x,y:Math.round(c+Math.random()*(d-c)),k,m:S.min});if(o.her.length>10)o.her.shift()}
 function dibujarHeridas(her,X,Y,bajo,k=1){for(const w of her||[]){if(bajo&&w.z==='pierna')continue;const x=X(w.x),y=Y(w.y),e=S.min-w.m,seca=e>240,c=seca?'#7a1a13':'#b01217';
   if(w.k==='venda'){const [a,b]=w.z==='cabeza'?[-12,25]:w.z==='torso'?[-15,31]:[w.x-4,9];const x0=Math.min(X(a),X(a+b));P('#f2ece0',x0,y,Math.abs(X(a+b)-X(a)),5);P('#d8cfbd',x0,y+4,Math.abs(X(a+b)-X(a)),1);P('#c8504a',x-1,y+1,3,2);continue}
+  if(w.k==='boquete'){O('#8a0f12',x-7,y-6,14,12);P('#8a0f12',x+4,y-7,4,5);P('#8a0f12',x-8,y+2,5,5);P('#8a0f12',x+3,y+4,5,4);O('#3a0508',x-4,y-4,9,8);P('#b8443f',x-5,y-3,3,2);P('#b8443f',x+2,y+3,3,2);P('#c9b894',x-3,y+1,4,1);P('#b01217',x-4,y+8,2,seca?6:12);P('#b01217',x+2,y+7,2,seca?8:16);continue}
+  if(w.k==='perdigones'){const q=rndF(Math.abs(w.x*31+w.y*7)+3);for(let j=0;j<9;j++){const a=x+Math.round(q()*18-9),d=y+Math.round(q()*18-9);P('#8a0f12',a-1,d-1,3,3);P('#1a0505',a,d,1,1);if(j%3===0)P('#b01217',a,d+2,1,seca?3:6)}continue}
   if(w.k==='golpe'){P('rgba(90,40,110,.55)',x-3,y-2,6,5);P('rgba(60,20,80,.5)',x-1,y-1,3,2);continue}
   if(w.k==='quemado'){P('#5a2418',x-4,y-3,8,7);P('#c8503a',x-2,y-1,4,3);continue}
   const h=seca?5:Math.min(18,4+e*.7);P(c,x,y+1,2,h);if(w.k==='mordida'||w.k==='garra')P(c,x+3,y+2,1,h*.6);
-  if(w.k==='bala'){P('#8a0f12',x-2,y-2,5,5);P('#1a0505',x-1,y-1,3,3)}
+  if(w.k==='bala'){O('#8a0f12',x-3,y-3,7,7);P('#1a0505',x-1,y-1,3,3);P('#e0383a',x-3,y-1,1,2)}
   else if(w.k==='mordida')for(let j=0;j<3;j++){P('#5a0a0c',x-3+j*3,y-2,2,2);P('#5a0a0c',x-3+j*3,y+3,2,2)}
   else if(w.k==='garra')for(let j=0;j<3;j++){P('#8a0f12',x-4+j*4,y-4,1,4);P('#e0383a',x-3+j*4,y-1,1,4)}
   else{P('#5a0a0c',x-4,y-1,8,2);P('#e0383a',x-3,y,6,1);P('#f0b8a8',x-4,y-2,3,1)}}}
@@ -2055,28 +2312,27 @@ const tipoArma=i=>{const q=da(i?i.n+' '+(i.forma||''):'');return !i?'puño':/mot
 const ARMA_SG={puño:[4,.6,'golpe'],golpe:[11,.9,'golpe'],punta:[15,.9,'corte'],filo:[26,1.2,'corte'],sierra:[42,1.35,'corte'],bala:[20,1.6,'bala'],escopeta:[52,1.7,'bala'],garra:[16,1.1,'garra'],mordida:[10,.8,'mordida'],fuego:[0,0,'quemado']};
 const anguloDe=(de,a)=>Math.atan2(a.y-de.y,a.x-de.x);
 // el cuerpo recibe: se sacude, se abre la herida y salpica para el lado contrario
-function carne(o,tipo,ang,k=1){const [n,fz,h]=ARMA_SG[tipo]||ARMA_SG.golpe,[x,y]=pisoDe(o),lod=o.especie?Math.max(.35,Math.min(1.3,o.cm[0]/110)):1,alto=o.especie?Math.min(45,Math.max(3,o.cm[1]/3))+(o.z||0):38;
+function carne(o,tipo,ang,k=1,exacto){const [n,fz,h]=ARMA_SG[tipo]||ARMA_SG.golpe,[x,y]=pisoDe(o),lod=o.especie?Math.max(.35,Math.min(1.3,o.cm[0]/110)):1,alto=o.especie?Math.min(45,Math.max(3,o.cm[1]/3))+(o.z||0):38;
  golpeV.set(llave(o),{t:reloj(),dx:Math.cos(ang)<0?-1:1,k});R.tipoG=tipo;R.angG=ang;R.tG=reloj();
  if(n)sangrar(x,y,{n:Math.max(2,Math.round(n*k*lod)),fz:fz*(.6+lod*.4),ang,alto,ab:tipo==='bala'?.3:.75});if(tipo==='bala'||tipo==='escopeta')sangrar(x,y,{n:4,fz:.6,ang:ang+Math.PI,alto});
- if(!o.especie)herir(o,h,tipo==='escopeta'?'torso':null);else if(!['puño','golpe','fuego'].includes(tipo))o.tajos=Math.min(12,(o.tajos||0)+1);if(tipo!=='puño'&&tipo!=='fuego')charco(x+Math.random()*12-6,y,3+fz*2*lod,o.especie?20*lod:22)}
+ if(exacto){}else if(!o.especie)herir(o,h,tipo==='escopeta'?'torso':null);else if(!['puño','golpe','fuego'].includes(tipo))o.tajos=Math.min(12,(o.tajos||0)+1);if(tipo!=='puño'&&tipo!=='fuego')charco(x+Math.random()*12-6,y,3+fz*2*lod,o.especie?20*lod:22)}
 // cada golpe de Daniel con un gesto
-function golpeCarne(a,last){const p=a.tg.p,tipo=a.nombre==='quemar'?'fuego':a.nombre==='disparar'&&tipoArma(a.tool)==='golpe'?'bala':tipoArma(a.tool),ang=anguloDe(R,p),muerto=p.especie?!!p.muerto:(p.mk||{}).muerto!=null;
- carne(p,tipo,ang,last?1.3:.7);R.hitShake=performance.now()+(last?130:70);
+function golpeCarne(a,last){const p=a.tg.p,t0=tipoArma(a.tool),tipo=a.nombre==='quemar'?'fuego':['bala','escopeta'].includes(t0)?'golpe':t0,ang=anguloDe(R,p),muerto=p.especie?!!p.muerto:(p.mk||{}).muerto!=null;
+ carne(p,tipo,ang,last?1.3:.7,!!a.parte&&!muerto);
+ // cada golpe lastima la parte donde pega; el último, a fondo, puede arrancarla o quebrarla
+ if(a.parte&&!muerto){const c=claseCosa(a.tool),f=a.tool&&es(a.tool,'arma')?(es(a.tool,'arma de fuego')?ficha('arma de golpe'):ficha(c)):ficha('arma'),base=(DANO_A[a.nombre]||12)/(p.especie&&a.g.n>1?a.g.n:1);if(last){R.parteG=a.parte;a.res=herirParte(p,a.parte,f,ang,base,1);if(a.res.dice)log('a',Cap(a.nombre==='golpear'?'el golpe':'el tajo')+' '+(p.especie?alA(p):'a '+p.nombre)+' '+a.res.dice.dice+'.')}else dejarHerida(p,a.parte,f.deja)}R.hitShake=performance.now()+(last?130:70);
  if(!['bala','fuego','puño'].includes(tipo))S.salp=Math.min(12,(S.salp||0)+(tipo==='sierra'?2:tipo==='filo'?1:.5));
- if(last&&muerto&&!['puño','fuego'].includes(tipo))destrozar(p,ang);
- // con algo de mucho filo puede perder una parte y seguir vivo
- else if(last&&!muerto&&!(p.especie&&p.vida>p.vidaMax*.5)&&['filo','sierra','escopeta'].includes(tipo)&&Math.random()<.5)R.corta=p}
+ if(last&&muerto&&!['puño','fuego'].includes(tipo))destrozar(p,ang)}
 function destrozar(o,ang){const q=cortarParte(o,null,ang);tripas(o,q?1:3,ang);if(!q)o.destro=1;log('a',q?'Le arranca '+PARTE_N[q]+' al cuerpo.':'El cuerpo quedó destrozado.')}
-function trasGolpe(o){if(R.corta!==o)return;R.corta=null;const viva=o.especie?!o.muerto:(o.mk||{}).muerto==null;if(!viva)return;
- const q=cortarParte(o,o.especie?(Math.random()<.5?'cola':'pata'):Math.random()<.5?'brazoD':'brazoI',R.angG);if(q){if(o.mk)o.mk.sangre=S.min+360;log('a',(o.especie?Cap(elA(o)):o.nombre)+' pierde '+PARTE_N[q].replace('el otro','un')+'.')}}
 // alguien muere por los golpes: el tipo de arma decide cómo queda
 function morirSangrando(o,causa){
  // cae para el lado contrario de Daniel, así no queda debajo de él
  if(o!==S&&!o.especie&&Math.hypot(o.x-R.x,o.y-R.y)<1.7){const X=Math.round(o.x)+(o.x<R.x?-1:1),Y=Math.round(o.y);if([-1,0,1].every(d=>!blocked(X+d,Y)))o.x=X}
-if(/fuego|quem|agua|hambre|viej|agotam|enferm/i.test(causa||''))return;const [x,y]=pisoDe(o),t=reloj()-(R.tG||-1e9)<3000&&R.tipoG||'golpe',ang=R.angG==null?0:R.angG,lod=o.especie?Math.max(.25,Math.min(1.5,o.cm[0]/120)):1;R.corta=null;
+if(/fuego|quem|agua|hambre|viej|agotam|enferm/i.test(causa||''))return;const [x,y]=pisoDe(o),t=reloj()-(R.tG||-1e9)<3000&&R.tipoG||'golpe',ang=R.angG==null?0:R.angG,lod=o.especie?Math.max(.25,Math.min(1.5,o.cm[0]/120)):1;const pG=R.parteG;R.parteG=null;
  sangrar(x,y,{n:Math.round(30*lod),fz:1.1,alto:o.especie?12:30});const c=charco(x-10*lod,y-6,34*lod,46*lod);if(c)c.R=Math.max(c.R,34*lod);
- if(t==='puño')return;
- if(t==='filo'||t==='sierra'||t==='escopeta'){cortarParte(o,o.especie?(Math.random()<.5?'cabeza':'pata'):t==='escopeta'||Math.random()<.5?'cabeza':'brazoD',ang);tripas(o,t==='filo'?1:3,ang);if(t==='sierra')cortarParte(o,o.especie?'cola':'piernaD',ang)}
+ if(t==='puño'||t==='exacto')return;
+ // con filo se abre justo donde le pegó
+ if(t==='filo'||t==='sierra'){if(pG&&pG!=='torso'&&tiene(o,pG))cortarParte(o,pG,ang);tripas(o,t==='filo'?2:3,ang)}
  else if(t==='garra'){cortarParte(o,o.especie?'pata':azar(['brazoD','brazoI','piernaD']),ang);tripas(o,3)}
  else if(t==='golpe'||t==='bala')tripas(o,1,ang)}
 
@@ -2126,7 +2382,7 @@ function worldBrief(foco=''){
  const ped=(S.hist||[]).slice(-4).map(x=>x.t+' pidió "'+x.p+'" → '+x.r).join('\n'),rec=[...hitosUtiles(foco+' '+presentes().join(' '),4),...fichasUtiles(foco),...recuerdosUtiles(foco,4)].join('\n');
  return `Hora: ${clock()}.
 Personajes: Daniel, ${whereAmI()}, ${R.act?actName(R.act).toLowerCase():'sin actividad'}.
-${personasVivas().length?'Otras personas en el cuarto: '+personasVivas().map(p=>p.nombre+(p.mk&&p.mk.muerto?' (muerta)':'')).join(', ')+'.\n':''}
+${personasVivas().length?'Otras personas en el cuarto: '+personasVivas().map(p=>p.nombre+(p.mk&&p.mk.muerto?' (muerta)':cuerpoTexto(p)?' ('+cuerpoTexto(p)+')':'')).join(', ')+'.\n':''}
 ${animalesLinea()}${sangreTexto()?sangreTexto()+'\n':''}${S.dead?'Daniel está MUERTO ('+S.dead.causa+'). No lo hagas actuar ni hablar; solo el creador puede traerlo de vuelta.\n':''}
 Lugar: monoambiente (un solo cuarto). Muebles (id: nombre): ${OBJ.map(o=>o.id+': '+o.n).join(', ')}.
 Comida en la heladera: ${S.porc} porciones${S.pedido?', delivery en camino':S.sinDelivery?', sin delivery':''}.
@@ -2146,29 +2402,30 @@ Podés combinar:
 - motivo: SIEMPRE que uses "hacer" o "accion". Lo que piensa Daniel justo antes, en primera persona y rioplatense, máx. 18 palabras: por qué se le ocurre a ÉL, según su ánimo, sus metas y lo que vivió ("Esta cama me tiene harto."). Nunca menciona una orden ni una voz. Si es algo que le cuesta, que se note.
 - importante: solo si pasa algo que Daniel no olvidaría nunca (una muerte, una pelea, una noticia, un regalo): contalo en primera persona, máx. 20 palabras.
 - evento: algo que pasa (ruidos, clima, visitas, sismos), como lo percibiría Daniel.
-- efecto: cambio inmediato de necesidades (hambre, energia, higiene, animo, social, salud), entre -30 y 30. Si lo hieren o lo curan: salud.
+- efecto: cambio inmediato de necesidades (hambre, energia, higiene, animo, social, salud), entre -30 y 30.
 - situacion: algo que DURA. Tipos: ${Object.keys(COND).join(', ')}. Con "minutos", "intensidad" 1-3 y, en incendio, "objetivo". El motor aplica la física (temblor tira cosas, sin luz apaga pantallas).
 - terminar: tipos de situación que terminan (ej: ["sin_luz"]).
 - cambios_objetos: [{"objeto":"id o nombre","estado":"${ESTADOS.join('|')}","junto_a":"solo movido"}]. SOLO para lo que cambia por su cuenta (algo amanece movido, se cae solo). Si el creador dice que lo haga Daniel o "que Dani lo mueva", NO uses "movido": mandale una "voz" y Daniel lo hace con su propia acción.
-- persona: una persona entra al cuarto (por ahora, una mujer genérica). [{"nombre":"La mujer","lugar":"puerta|cama|sillon|piso"}]. Si el creador dice que entra alguien o quiere que haya una mujer, usala. Su nombre se usa como blanco de una "accion".
+- persona: una persona entra al cuarto (por ahora, una mujer genérica). [{"nombre":"La mujer","lugar":"puerta|cama|sillon|piso"}]. Su nombre se usa como blanco de una "accion".
 - animal: aparece un animal, real o inventado (perro, oso, delfín, dragón…). [{"especie":"perro","nombre":"solo si tiene nombre propio","caracter":"docil|neutro|agresivo, o vacío para que lo decida la suerte","lugar":"puerta|piso|cama|sillon|id mueble","color":"#rrggbb opcional"}]. Si no es un animal común sumá "cuerpo" (cuadrupedo|ave|serpiente|pez|chato|insecto), "cm":[largo,alto], "medio" (tierra|aire|agua), "come" (carne|plantas|todo), "fuerza" 1-5 y "diseño": {"base":"animal común al que más se parece","alas":"plumas|piel","cuernos":"toro|cabra|ciervo|uni","patron":"tigre|manchas|motas|cebra","cola":"larga|peluda|leon|corta","melena":1,"cuello":1.4,"colores":["#rrggbb","#rrggbb"]}, solo lo que tenga. NUNCA lo crees en "objetos": el motor lo hace vivir solo (camina, come, duerme, huye o ataca). Para que se vaya, poné su nombre en "borrar". Para que Daniel lo toque: "accion" con gesto acariciar, alimentar (arma = la comida), echar o golpear, y blanco = su nombre.
+- herida: lastiman a alguien SIN que lo haga Daniel, o lo curan del todo. [{"a":"Daniel","con":"escopeta|cuchillo|curar","parte":"pierna"}]. El daño lo hace el motor: sin efecto ni muerte.
 - heladera: cuántas porciones de comida quedan (0 a 12), solo si el creador la llena o la vacía. delivery: "no" si lo corta, "si" si vuelve.
-- hacer: Daniel HACE una ACTIVIDAD de las de la lista (dormir, comer, tomar_mate, ver_tele, ducharse, ir_al_bano, lavarse, mirar_ventana, navegar_internet, descansar, pensar, usar_celular…). [{"actividad":"dormir","objeto":"sillon","duracion":60,"accion_libre":""}]. Usalo SIEMPRE que el creador pida moverse/ir a un lugar/hacer algo que no sea un gesto físico (ej: "andá al sofá y dormite", "ponete a cocinar", "mirá la tele"). NO lo resumas como "evento": si solo ponés "evento", el mundo dice que pasó pero Daniel no se mueve. Para tomar o dejar un objeto sumá "agarrar" o "soltar" con su nombre (ej: "que agarre la guitarra y toque" → {"actividad":"accion_libre","accion_libre":"tocar la guitarra","agarrar":"guitarra"}).
-- accion: Daniel HACE algo físico sobre una cosa o alguien (puede ser un mueble, un objeto o una persona por su nombre). Gestos: acariciar, alimentar, echar (a un animal), matar (pelea con un animal hasta el final), descuartizar (corta un cuerpo parte por parte), sacar (arrastra un cuerpo afuera), partir (algo en dos), lanzar (arma = lo que tira, blanco = contra qué), abrir (cofre, caja…), apuñalar, cortar, golpear, romper, disparar, quemar, verter, beber, drogar, abrazar, besar, comer, fumar, coger. [{"gesto":"","arma":"nombre de lo que usa","blanco":"nombre o id"}]. El motor arma la secuencia sola (busca el arma, la agarra, se acerca, hace el gesto y deja la marca). Usalo cuando el creador pide que Daniel actúe (ej: "que clave el cuchillo en la cama"). Si el arma no está en el inventario ni en el cuarto, CREALA en "objetos" en la misma respuesta (ej: {"nombre":"cuchillo de cocina","lugar":"inventario"}), porque sin arma la acción no arranca y el mundo quedaría mintiendo.
+- hacer: Daniel HACE una ACTIVIDAD de las de la lista (dormir, comer, tomar_mate, ver_tele, ducharse, ir_al_bano, lavarse, mirar_ventana, navegar_internet, descansar, pensar, usar_celular…). [{"actividad":"dormir","objeto":"sillon","duracion":60,"accion_libre":""}]. Usalo SIEMPRE que el creador pida moverse/ir a un lugar/hacer algo que no sea un gesto físico (ej: "andá al sofá y dormite", "ponete a cocinar", "mirá la tele"). No lo resumas como "evento": Daniel no se movería. Para tomar o dejar un objeto sumá "agarrar" o "soltar" con su nombre (ej: "que agarre la guitarra y toque" → {"actividad":"accion_libre","accion_libre":"tocar la guitarra","agarrar":"guitarra"}).
+- accion: Daniel HACE algo físico sobre una cosa o alguien (puede ser un mueble, un objeto o una persona por su nombre). Gestos: acariciar, alimentar, echar (a un animal), matar (pelea con un animal hasta el final), descuartizar (corta un cuerpo parte por parte), sacar (arrastra un cuerpo afuera), partir (algo en dos), lanzar (arma = lo que tira, blanco = contra qué), abrir (cofre, caja…), apuñalar, cortar, golpear, romper, disparar, quemar, verter, beber, drogar, abrazar, besar, comer, fumar, coger. [{"gesto":"","arma":"nombre de lo que usa","blanco":"nombre o id"}]. El motor busca el arma, se acerca y hace el gesto. Usalo cuando el creador pide que Daniel actúe (ej: "que clave el cuchillo en la cama"). "parte": dónde pega, con sus palabras ("pata de atrás"). Si el arma no está en el inventario ni en el cuarto, CREALA en "objetos" en la misma respuesta (ej: {"nombre":"cuchillo de cocina","lugar":"inventario"}), porque sin arma no arranca.
 Criterios: objeto sin lugar → donde tenga sentido según lo que es ("inventario" solo si Daniel lo lleva); "lo_nota" true si está a la vista; mensaje sin remitente → "un número desconocido"; nunca contradigas lo ya pasado, adaptalo.
 MUERTE: usá "muerte" (causa corta) SOLO si el creador mata a Daniel de forma explícita y definitiva. Con Daniel muerto no hay acción ni diálogo: describí el cuerpo y el lugar, y nada más.
 Lo que Daniel rompe, moja o tira con una "accion" NO va en cambios_objetos ni en evento: pasa solo cuando termina el gesto.
 CONTENIDO: si algo guarda cosas (cofre con oro, caja con fotos) poné "contenido" en ese objeto y no las crees sueltas: aparecen solas cuando se abre o se rompe.
-COHERENCIA: si concede un deseo, dice "arreglalo" o da algo por hecho, aplicalo de verdad con cambios_objetos sobre ESE objeto (mirá "Muebles con estado especial" y "Objetos"). Lo concedido tiene que verse en el mundo.
+COHERENCIA: si concede un deseo, dice "arreglalo" o da algo por hecho, aplicalo con cambios_objetos sobre ESE objeto (mirá "Muebles con estado especial" y "Objetos"). Lo concedido tiene que verse en el mundo.
 Nivel: "claro" (sin dudas) · "ambiguo" (faltaba un dato y usaste criterio; aplicalo igual) · "preguntar" SOLO si hay interpretaciones muy distintas o es drástico: no apliques nada, poné "pregunta" y 2-3 "opciones" escritas como instrucciones completas.
 ESCALA: el cuarto mide 7,2 x 6,6 m y todo se dibuja a su tamaño real. En "cm" poné cuánto mide en la vida real: [ancho, alto, fondo] (una birome [14,1,1], una pileta inflable [200,50,150]).
 Formas de objeto (elegí la que más se parezca): ${FORMAS.join(' ')}.
 Lo grande no se lleva encima. Para que ande en bicicleta: "hacer" con accion_libre "andar en bicicleta" (si no hay una, creala en el piso).
 Si ninguna sirve y mide MENOS de 45 cm: forma "dibujo" y "pixeles": 12 textos de 12 caracteres; "." transparente y cada letra un color de "paleta" (máx. 6 hex). Simple, reconocible, centrado y con contorno.
 Si ninguna sirve y mide 45 cm o MÁS: forma "piezas" y "piezas": ${PIEZAS_TXT}
-CONTEXTO: si dice "eso", "él", "ella", "otra vez", "seguí" o "como antes", resolvelo con "Pedidos anteriores" y "Últimos sucesos". Cumplí TODO lo que pide, no solo una parte.
+CONTEXTO: si dice "eso", "él", "ella", "otra vez", "seguí" o "como antes", resolvelo con "Pedidos anteriores" y "Últimos sucesos". Cumplí TODO lo que pide.
 Respondé SOLO JSON en una línea, omitiendo lo que no uses. Empezá por "idea": qué quiere el creador y con qué campos se hace, máx. 20 palabras. "resumen": máx. 12 palabras.
-{"idea":"","nivel":"claro","resumen":"","pregunta":"","opciones":[],"objetos":[{"nombre":"","descripcion":"","forma":"","color":"#rrggbb","cm":[ancho,alto,fondo],"lugar":"piso|inventario|id mueble","lo_nota":true,"pixeles":[],"paleta":{},"piezas":[],"contenido":[{"nombre":"","color":""}]}],"borrar":[],"mensaje":{"de":"","texto":""},"voz":"","motivo":"","importante":"","evento":"","muerte":"causa corta o vacío","hacer":{"actividad":"","objeto":"","duracion":30,"agarrar":"","soltar":""},"accion":{"gesto":"","arma":"","blanco":""},"efecto":{"animo":0},"situacion":{"tipo":"","minutos":0,"intensidad":2,"objetivo":""},"persona":{"nombre":"La mujer","lugar":"puerta"},"animal":[{"especie":"","caracter":"","lugar":""}],"terminar":[],"heladera":8,"cambios_objetos":[{"objeto":"","estado":""}]}`;
+{"idea":"","nivel":"claro","resumen":"","pregunta":"","opciones":[],"objetos":[{"nombre":"","descripcion":"","forma":"","color":"#rrggbb","cm":[ancho,alto,fondo],"lugar":"piso|inventario|id mueble","lo_nota":true,"pixeles":[],"paleta":{},"piezas":[],"contenido":[{"nombre":"","color":""}]}],"borrar":[],"mensaje":{"de":"","texto":""},"voz":"","motivo":"","importante":"","evento":"","muerte":"causa corta o vacío","hacer":{"actividad":"","objeto":"","duracion":30,"agarrar":"","soltar":""},"accion":{"gesto":"","arma":"","blanco":"","parte":""},"herida":[],"efecto":{"animo":0},"situacion":{"tipo":"","minutos":0,"intensidad":2,"objetivo":""},"persona":{"nombre":"La mujer","lugar":"puerta"},"animal":[{"especie":"","caracter":"","lugar":""}],"terminar":[],"heladera":8,"cambios_objetos":[{"objeto":"","estado":""}]}`;
 function dirShow(kind,html){clearTimeout(R.dirT);const d=$('dir');d.hidden=false;d.className='dir '+kind;d.innerHTML='';
  if(typeof html==='string'){d.textContent=html;return}d.append(...html)}
 function el(tag,txt,cls){const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e}
@@ -2185,6 +2442,9 @@ function guardDirector(text,o){
  const L=S.dead?null:lanzarDe(text,o);
  if(L){const ya=lista(o.accion).filter(a=>a.gesto),resto=ya.filter(a=>!['golpear','romper','lanzar','verter'].includes(gestoDe(a.gesto)));o.accion=[L,...resto];
   o.hacer=lista(o.hacer).filter(h=>!VERBO_T.test(da(h.accion_libre||h.actividad||''))&&!lleno(h.agarrar));o.evento='';if(/^\s*(dan|avent|avient|arroj|lanz|tir)/.test(da(text)))o.voz=''}
+ // la parte del cuerpo y el lugar salen de lo que escribió el creador, aunque la IA se los haya olvidado
+ {const p=parteDicha(text);if(p){const L=lista(o.accion);for(const a of L)if(a.gesto&&!lleno(a.parte)&&(DANO_A[gestoDe(a.gesto)]||MATAR.test(da(a.gesto))))a.parte=p;o.accion=L}
+  const H=lista(o.hacer);for(const h of H){const m=lleno(h.objeto)&&OBJ.find(x=>x.id===idMueble(h.objeto));if(m&&!nombraMueble(text,m))h.sug=1}if(H.length)o.hacer=H}
  if(o.cambios_objetos)o.cambios_objetos=lista(o.cambios_objetos);
  const t=norm(text);
  if(!Array.isArray(o.cambios_objetos)||!o.cambios_objetos.length)return o;
@@ -2223,7 +2483,7 @@ async function runDirector(text,force){
   S.hist=[...(S.hist||[]),he].slice(-12);if(lastDir)lastDir.hist=he;save()}
  catch(e){dirShow('w','El Director no pudo interpretarlo ('+e.message+'). Probá de nuevo o escribilo distinto.');log('s','Director: error, '+e.message)}
  finally{dirBusy=false;$('send').disabled=false}}
-const DIR_CAMPOS=['objetos','borrar','mensaje','voz','evento','muerte','efecto','situacion','terminar','cambios_objetos','persona','animal','hacer','accion','opciones','delivery'];
+const DIR_CAMPOS=['objetos','borrar','mensaje','voz','evento','muerte','efecto','situacion','terminar','cambios_objetos','persona','animal','herida','hacer','accion','opciones','delivery'];
 const dirSirve=o=>(o.heladera!=null&&o.heladera!=='')||DIR_CAMPOS.some(k=>lleno(o[k]));
 function askUser(o){const q=el('div');q.append(el('b','El Director pregunta: '),el('span',String(o.pregunta||'¿Cómo lo interpreto?')));
  const row=el('div',null,'row');
@@ -2233,7 +2493,7 @@ function askUser(o){const q=el('div');q.append(el('b','El Director pregunta: '),
 function morir(causa){
  if(S.dead)return;
  S.dead={t:clock(),causa:String(causa||'algo pasó').slice(0,140)};
- stopDanielSlides();R.act=null;R.path=[];R.think=false;R.hit=null;R.lucha=R.arr=null;S.plan=[];R.muerteT=6;if(/^Lo mató/.test(S.dead.causa))morirSangrando(S,causa);
+ stopDanielSlides();R.act=null;R.path=[];R.think=false;R.hit=null;R.lucha=R.arr=null;S.plan=[];R.muerteT=6;if(/^Lo mat/.test(S.dead.causa))morirSangrando(S,causa);
  R.paused=true;setPause(true);
  log('s','Daniel murió: '+S.dead.causa);
  const d=$('dead');if(d){$('deadinfo').textContent=S.dead.causa+' · '+S.dead.t;d.hidden=false;d.classList.add('on')}
@@ -2241,12 +2501,12 @@ function morir(causa){
 // vuelve de la muerte: si lo mató un pedido, lo deshace; si no, vuelve a la última copia tranquila (como mucho, una hora de juego atrás)
 function revivir(){
  if(!S.dead)return;const causa=S.dead.causa;
- S.falta=null;if(lastDir&&lastDir.mato)undoDirector();
+ S.falta=S.roto=null;S.sangra=0;if(lastDir&&lastDir.mato)undoDirector();
  else{const c=leerCopias().reciente;
   if(c&&c.s&&c.min<=S.min){ponerPartida(c.s);log('s','Volviste atrás, a '+c.t+': '+causa+' no pasó.')}
   else{delete S.dead;lastDir=null;S.needs.energia=Math.max(25,S.needs.energia);S.needs.animo=Math.max(20,S.needs.animo);log('s','Volviste atrás: Daniel está vivo.')}}
  // que no se vuelva a morir de lo mismo apenas revive
- S.salud=Math.max(60,S.salud);S.etapa=etapaDe(S.salud);S.desm=0;S.desmP=0;S.inst=0;for(const k of ['hambre','energia'])S.needs[k]=Math.max(25,S.needs[k]);
+ S.salud=Math.max(60,S.salud);S.etapa=etapaDe(S.salud);S.desm=0;S.desmP=0;S.inst=0;S.falta=S.roto=null;S.sangra=0;for(const k of ['hambre','energia'])S.needs[k]=Math.max(25,S.needs[k]);
  // el que lo atacaba se calma, si no lo mata de nuevo apenas revive
  R.def=R.lucha=R.arr=null;for(const a of vivosA()){a.tregua=S.min+120;a.mordidas=0;a.ultMordida=-999;if(a.hace==='atacar'||a.g.enojo>=30){a.g.enojo=0;empezar(a,'pasear')}}
  const d=$('dead');if(d){d.hidden=true;d.classList.remove('on')}
@@ -2257,9 +2517,9 @@ function ordenDe(x){
  let ag=String(x.agarrar||'');
  if(!ag&&!x.soltar&&!conocida&&/\b(agarr|tom(a|e)|toc(a|que)|us(a|e)|levant|recog)/.test(da(libre))){
   const t=da(libre),i=S.items.find(i=>i.where!=='inv'&&da(i.n).length>2&&t.includes(da(i.n)));if(i)ag=i.n}
- return{actividad:conocida?x.actividad:'accion_libre',objeto:x.objeto,duracion:x.duracion||(ag&&!libre?3:30),accion_libre:libre,agarrar:ag,soltar:x.soltar||''}}
+ return{actividad:conocida?x.actividad:'accion_libre',objeto:x.objeto,duracion:x.duracion||(ag&&!libre?3:30),accion_libre:libre,agarrar:ag,soltar:x.soltar||'',sug:x.sug,postura:x.postura||''}}
 function applyDirector(o){
- const rec={gore:JSON.stringify({sangre:S.sangre,trozos:S.trozos,her:S.her,falta:S.falta,salp:S.salp}),gente:JSON.stringify((S.personas||[]).map(p=>[p.id,p.mk,p.her,p.falta,p.destro,p.salud])),mente:JSON.stringify({hitos:S.hitos,fichas:S.fichas,humor:S.humor,humorPor:S.humorPor,humorMin:S.humorMin,idos:S.idos||[],metas:S.metas}),salud:S.salud,sinDelivery:S.sinDelivery,porc:S.porc,pedido:S.pedido,personas:[],echados:[],created:[],removed:[],heard:[],efecto:{},resumen:String(o.resumen||'Hecho').slice(0,200),snap:{animales:JSON.parse(JSON.stringify(S.animales||[])),fst:JSON.parse(JSON.stringify(S.fst)),cond:JSON.parse(JSON.stringify(S.cond)),furn:JSON.parse(JSON.stringify(S.furn)),items:S.items.map(i=>({id:i.id,rot:i.rot,dmg:i.dmg,modo:i.modo,burnt:i.burnt,wet:i.wet,fire:i.fire,off:i.off,on:i.on,sx:i.sx,sy:i.sy,x:i.x,y:i.y,where:i.where,dentro:i.dentro,abierto:i.abierto}))}},notes=[];
+ const rec={gore:JSON.stringify({sangre:S.sangre,trozos:S.trozos,her:S.her||[],falta:S.falta||null,roto:S.roto||null,sangra:S.sangra||0,salp:S.salp}),gente:JSON.stringify((S.personas||[]).map(p=>[p.id,p.mk,p.her,p.falta,p.destro,p.salud,p.roto,p.sangra])),mente:JSON.stringify({hitos:S.hitos,fichas:S.fichas,humor:S.humor,humorPor:S.humorPor,humorMin:S.humorMin,idos:S.idos||[],metas:S.metas}),salud:S.salud,sinDelivery:S.sinDelivery,porc:S.porc,pedido:S.pedido,personas:[],echados:[],created:[],removed:[],heard:[],efecto:{},resumen:String(o.resumen||'Hecho').slice(0,200),snap:{animales:JSON.parse(JSON.stringify(S.animales||[])),fst:JSON.parse(JSON.stringify(S.fst)),cond:JSON.parse(JSON.stringify(S.cond)),furn:JSON.parse(JSON.stringify(S.furn)),items:S.items.map(i=>({id:i.id,rot:i.rot,dmg:i.dmg,modo:i.modo,burnt:i.burnt,wet:i.wet,fire:i.fire,off:i.off,on:i.on,sx:i.sx,sy:i.sy,x:i.x,y:i.y,where:i.where,dentro:i.dentro,abierto:i.abierto}))}},notes=[];
  for(const n of (Array.isArray(o.borrar)?o.borrar:[])){const an=buscarAnimal(n),i=an&&(da(an.nombre)===da(n)||an.especie===especieDe(n))?null:findItem(n);if(an&&!i){rec.echados.push(an.id);irseAnimal(an)}if(i){S.items=S.items.filter(z=>z!==i);rec.removed.push(JSON.parse(JSON.stringify(i)));log('s','Desaparece: '+i.n)}}
  for(const c of lista(o.objetos).slice(0,5)){const it=createItem(Object.assign({},c,{noDraw:false}));if(it){rec.created.push(it.id);
   if(c.lo_nota!==false)notes.push(it.where==='inv'?`Te das cuenta de que tenés encima: ${it.n}${it.d?' ('+it.d+')':''}.`:`Notás algo nuevo: ${it.n}${it.d?' ('+it.d+')':''}, ${placeName(it)}.`)}}
@@ -2286,6 +2546,7 @@ function applyDirector(o){
  if(o.efecto&&Number(o.efecto.salud)){const v=Number(o.efecto.salud);if(v<0)danar(Math.min(60,-v),'Lo que pasó fue demasiado');else curar(Math.min(100,v))}
  if(/^(no|cort|si|vuel)/.test(da(o.delivery))){S.sinDelivery=/^(no|cort)/.test(da(o.delivery))?1:0;if(S.sinDelivery)S.pedido=null;notes.push(S.sinDelivery?'El delivery dejó de funcionar.':'El delivery volvió a funcionar.')}
  if(o.heladera!=null&&o.heladera!==''&&Number.isFinite(+o.heladera)){S.porc=Math.max(0,Math.min(PORC_MAX,Math.round(+o.heladera)));if(S.porc>2)S.pedido=null;notes.push(S.porc?'La heladera ahora tiene comida ('+S.porc+' porciones).':'La heladera quedó vacía.')}
+ for(const h of lista(o.herida).slice(0,3)){if(!h.a&&!h.con)continue;const q=heridaDirector(h);if(q){log('s',q+'.');if(!S.dead)notes.push(q+'.')}}
  if(String(o.importante||'').trim())hito(String(o.importante).trim(),4,0);
  if(String(o.muerte||'').trim()&&!S.dead){morir(String(o.muerte).trim());rec.mato=1}
  if(notes.length){const add=notes.filter(n=>!S.heard.includes(n));if(add.length){S.heard.push(...add);rec.heard=add.slice();interrupt()}else rec.heard=[]}
@@ -2304,7 +2565,7 @@ function undoDirector(){const rec=lastDir;if(!rec)return;lastDir=null;R.orden=[]
  if(S.dead){delete S.dead;const dd=$('dead');if(dd){dd.hidden=true;dd.classList.remove('on')}setPause(false)}
  S.items=S.items.filter(i=>!rec.created.includes(i.id));
  Object.assign(S,JSON.parse(rec.mente),JSON.parse(rec.gore));R.gotas=[];sgSucio=true;
- for(const [id,mk,her,falta,destro,salud] of JSON.parse(rec.gente)){const p=(S.personas||[]).find(p=>p.id===id);if(p){p.mk=mk||{};p.her=her||[];p.falta=falta||null;p.destro=destro||0;p.salud=salud==null?100:salud}}
+ for(const [id,mk,her,falta,destro,salud,roto,sangra] of JSON.parse(rec.gente)){const p=(S.personas||[]).find(p=>p.id===id);if(p){p.mk=mk||{};p.her=her||[];p.falta=falta||null;p.destro=destro||0;p.roto=roto||null;p.sangra=sangra||0;p.huir=0;p.salud=salud==null?100:salud}}
  S.porc=rec.porc;S.pedido=rec.pedido;S.sinDelivery=rec.sinDelivery;if(S.salud<rec.salud){S.salud=rec.salud;S.etapa=etapaDe(S.salud);if(S.desm&&S.etapa<3){S.desm=0;R.act=null}}
  for(const p of S.personas||[])if(rec.personas.includes(p.id))p.presente=0;
  // los animales vuelven a estar como antes: el que murió o se fue, también
@@ -2414,7 +2675,8 @@ function cuadru(a,F,u,pose,f,nf){const [c1,c2,c3]=a.col,m=a.mod||{},len=F.len*(m
  // cuánto sube o baja cada punta del cuerpo
  const cae=dur?(1-Math.max(F.pe,F.ci))*u-(pose==='muerto'?.12*u:.03*u):0,sube=pose==='ataca'?(f?.2:-.08)*u:pose==='come'?-.16*u*Math.max(0,1-(cuL-.3)*2.2):0,dy=x=>bob-cae+sube*LIM((x-x0)/len*1.3-.3,0,1);
  const xh=x0+.17*u,xs=x1-.17*u; // cadera y hombro
- const mun=(x,y,r)=>{h.elip(x,y,r,r*.9,ROJO,{g:9});h.elip(x,y,r*.45,r*.4,HUESO,{g:9,plano:4})};
+ // carne desgarrada, con jirones para abajo y el hueso asomando de costado
+ const mun=(x,y,r)=>{const o={g:9,plano:2};h.elip(x,y,r*.95,r*.7,'#7a1216',o);for(const [k,l] of [[-.7,.9],[-.25,1.5],[.3,1.1],[.75,.7]])h.cap(x+k*r,y,r*.26,x+k*r*1.05,y-l*r,Math.max(.6,r*.1),k<0?ROJO:'#8f1519',o);h.elip(x-r*.3,y+r*.1,r*.35,r*.22,'#c9524c',{g:9});h.cap(x+r*.2,y,Math.max(.8,r*.2),x+r*.34,y-r*1.05,Math.max(.7,r*.15),'#d8c9a8',{g:9,plano:4})};
  const pie=(x,y,l,g)=>{if(F.pie==='p'){h.cap(x,y+pt*.75,pt*.62,x+pt*.15,y+pt*.45,pt*.7,c3,{l,g})}else if(F.pie==='e'){h.cap(x,y+pt*.5,pt*.95,x+pt*.1,y+pt*.45,pt*1.02,paC,{l,g});if(l>=0)for(const k of [-.3,.35,.9])h.pon(x+k*pt,y+1,'#d9d2c4',3,g)}
   else{h.elip(x+pt*.35,y+pt*.45,pt*1.12,pt*.58,F.botas||paC,{l,g});if(u>=26&&l>=0){h.pon(x+pt*.75,y+1,F.botas||paC,1,g);h.pon(x+pt*1.2,y+1,F.botas||paC,1,g)}}};
  const paso=k=>{const q=ph+k;return pasoV?[Math.cos(q)*(pose==='corre'?.34:.17)*u*(m.patas?1.1:1),Math.max(0,Math.sin(q))*(pose==='corre'?.24:.11)*u]:[0,0]};
@@ -2540,12 +2802,19 @@ function cuadru(a,F,u,pose,f,nf){const [c1,c2,c3]=a.col,m=a.mod||{},len=F.len*(m
   if(F.cerdas&&!dur)for(let k=0;k<12;k++){const t=.35+k*.05;h.cap(x0+len*t,Y(t,1),.6,x0+len*t-.03*u,Y(t,1.09),.5,shadeHex(c1,-35),{g:9})}}
  // tajos, y el cuerpo abierto cuando lo destrozaron
  function heridas(){const n=Math.min(7,a.tajos||0),q=rndF(23+(a.semi||0));for(let k=0;k<n;k++){const t=.16+q()*.68,y=Y(t,.62+q()*.26),x=x0+len*t,L=(.08+q()*.07)*u;h.cap(x-L*.5,y+L*.35,Math.max(.7,.016*u),x+L*.5,y-L*.35,Math.max(.6,.012*u),ROJO,{g:9,plano:2});if(u>24)h.cap(x+L*.1,y-L*.2,.6,x+L*.1,y-L*.2-(.08+q()*.12)*u,.6,ROJO,{g:9,plano:1})}
+  for(const w of a.hoyos||[]){if(fa[w.p])continue;const s=Math.max(1.3,.036*u);if(w.p==='cabeza'){if(!fa.cabeza)hoyo(h,hc[0]+w.x*cb*.5,hc[1]+(.25+w.y*.5)*cb,s,w.k,.55)}else if(/^pata/.test(w.p)){const at=/2|4/.test(w.p),X=at?xh:xs;hoyo(h,X+w.x*pt*.5,dur?.14*u:(.5+w.y*.08)*u+dy(X),s,w.k,.6)}else if(w.p==='cola')hoyo(h,x0-.08*u,B[1]-.1*u,s*.8,w.k,.5);else{const t=.5+w.x*.3;hoyo(h,x0+len*t,Y(t,1-F.pe*(.45+w.y*.28)),s,w.k,1)}}
   if(a.destro){const X=x0+len*.52,y=Y(.5,.66);h.elip(X,y,.27*len,F.pe*.4*u,ROJO,{g:9,l:-1});h.elip(X,y-.01*u,.22*len,F.pe*.3*u,'#5a0a0e',{g:9,plano:2});for(let k=0;k<5;k++)h.cap(X-.17*len+k*.085*len,y+F.pe*.27*u,Math.max(.7,.018*u),X-.15*len+k*.085*len,y-F.pe*.08*u,.6,HUESO,{g:9,plano:4});for(let k=0;k<6;k++)h.elip(X-.17*len+k*.07*len,y-F.pe*(.2+(k%2)*.09)*u,.055*u+.4,.045*u+.4,CARNE,{g:9})}}}
 
 function shadeHex(c,d){const n=parseInt(String(c).slice(1),16)||0,f=v=>LIM(v+d,0,255);return'#'+((1<<24)|(f(n>>16&255)<<16)|(f(n>>8&255)<<8)|f(n&255)).toString(16).slice(1)}
 const HERIDO='#a3161b';
+// una herida en su lugar: hueco de bala, boquete de escopeta, perdigones o tajo. s = tamaño, z = cuánto lugar hay
+function hoyo(h,x,y,s,k,z=1){const o={g:9,plano:2};if(k==='hueco'){h.elip(x,y,s*1.5,s*1.4,HERIDO,o);h.elip(x,y,s*.75,s*.75,'#1a0505',{g:9,plano:3});h.cap(x,y-s,.6,x,y-s*5*z-1,.5,HERIDO,o)}
+ else if(k==='boquete'){h.elip(x,y,s*3.9*z,s*3.1*z,HERIDO,o);for(const [a,b,w] of [[-3.2,1.6,1.5],[2.9,2,1.3],[3.4,-1.2,1.6],[-2.6,-2.1,1.4],[.4,3,1.2]])h.elip(x+a*s*z,y+b*s*z,w*s*z,w*s*.8*z,HERIDO,o);h.elip(x+s*.2*z,y-s*.2*z,s*2.7*z,s*2*z,'#3a0508',{g:9,plano:2});h.elip(x-s*1.7*z,y-s*1.1*z,s*1.1*z,s*.6*z,'#b8443f',{g:9});h.elip(x+s*1.5*z,y+s*1*z,s*.8*z,s*.5*z,'#b8443f',{g:9});h.cap(x-s*1.2*z,y+s*1.3*z,Math.max(.6,s*.3),x+s*.3*z,y+s*.4*z,Math.max(.5,s*.22),'#c9b894',{g:9,plano:4});for(let j=-1;j<2;j++)h.cap(x+j*s*2*z,y-s*3*z,.7,x+j*s*2*z,y-s*(6+j)*z,.5,HERIDO,o)}
+ else if(k==='perdigones'){const q=rndF(Math.round(Math.abs(x*13+y*7))+5);for(let j=0;j<10;j++){const a=x+(q()*2-1)*s*5*z,b=y+(q()*2-1)*s*4*z;h.elip(a,b,Math.max(.8,s*.7),Math.max(.8,s*.65),HERIDO,o);h.pon(a,b,'#1a0505',3,9)}}
+ else if(k==='corte'){h.cap(x-s*2.2*z,y+s*1.4*z,Math.max(.7,s*.5),x+s*2.2*z,y-s*1.4*z,Math.max(.6,s*.35),HERIDO,o);h.cap(x,y-s*.4,.6,x,y-s*4*z,.5,HERIDO,o)}}
 function corteRojo(h,x,y,r){h.elip(x,y,r,r*.9,HERIDO,{g:9});h.elip(x,y,r*.45,r*.4,'#efe6d2',{g:9,plano:4})}
 function tajosEn(h,a,x,y,rx,ry){const q=rndF(31),n=Math.min(5,a.tajos||0);for(let k=0;k<n;k++){const X=x+(q()-.5)*rx*1.3,Y=y+(q()-.5)*ry*1.2,L=Math.max(1.5,rx*.22);h.cap(X-L*.5,Y+L*.3,.7,X+L*.5,Y-L*.3,.6,HERIDO,{g:9,plano:2})}
+ for(const w of a.hoyos||[])if(!(a.falta||{})[w.p])hoyo(h,x+w.x*rx*.5+(w.p==='cabeza'?rx*.7:0),y+w.y*ry*.5,Math.max(1,ry*.16),w.k,.6);
  if(a.destro){h.elip(x,y,rx*.62,ry*.62,HERIDO,{g:9,l:-1});for(let k=0;k<4;k++)h.elip(x+(k-1.5)*rx*.25,y-ry*.12,Math.max(.8,rx*.13),Math.max(.8,ry*.2),k%2?'#d4574f':'#efe6d2',{g:9})}}
 const ojoX=(h,x,y,mu,r=1)=>{if(mu){for(const q of [-1,0,1]){h.pon(x+q,y+q,'#1a1210',1,9);h.pon(x+q,y-q,'#1a1210',1,9)}}else{h.elip(x,y,r,r,'#1a1210',{g:9,plano:1});h.pon(x+Math.max(.6,r*.5),y+Math.max(.6,r*.5),'#ffffff',4,9)}};
 
@@ -2637,7 +2906,7 @@ const hojasA=new Map();
 function medidaA(a){const [L,A]=a.cm;if((a.dib||a.cuerpo)==='cuadrupedo')return Math.max(9,A*agranda(L));if(a.especie==='pinguino')return Math.max(18,A*.62);
  return Math.max({ave:13,serpiente:26,pez:16,chato:15,insecto:11}[a.cuerpo]||12,L*({serpiente:.62,pez:.56,chato:.56,ave:.68}[a.cuerpo]||.7)+L*.4*Math.exp(-L/50))}
 const CUADROS={parado:4,camina:8,corre:8,ataca:2,come:2,echado:2,muerto:1,vuela:4};
-function hojaDe(a,pose,f){const u0=medidaA(a),cu=a.dib||a.cuerpo,k=densidad(cu==='cuadrupedo'?u0:u0*.4),u=u0/k,vuela=pose==='vuela',enojo=(a.g&&a.g.enojo>=60)?1:0,key=[a.id,a.especie,pose,f,a.col.join(),Math.round(u*10),Object.keys(a.falta||{}).join(),a.destro||0,Math.min(7,a.tajos||0),a.hace==='dormir'?1:0,enojo,a.car==='docil'?1:0,a.mod?JSON.stringify(a.mod):''].join('|');
+function hojaDe(a,pose,f){const u0=medidaA(a),cu=a.dib||a.cuerpo,k=densidad(cu==='cuadrupedo'?u0:u0*.4),u=u0/k,vuela=pose==='vuela',enojo=(a.g&&a.g.enojo>=60)?1:0,key=[a.id,a.especie,pose,f,a.col.join(),Math.round(u*10),Object.keys(a.falta||{}).join(),a.destro||0,Math.min(7,a.tajos||0),(a.hoyos||[]).map(w=>w.p+w.x+w.y+w.k).join(),a.hace==='dormir'?1:0,enojo,a.car==='docil'?1:0,a.mod?JSON.stringify(a.mod):''].join('|');
  let s=hojasA.get(key);if(s)return s;const n=CUADROS[pose]||1;
  const h=cu==='cuadrupedo'?cuadru(a,baseDe(a)||FORMA_A.bestia,u,pose,f,n):cu==='ave'?avePinta(a,u,pose,f,n,vuela):a.cuerpo==='serpiente'?serpiente_(a,u,pose,f,n):a.cuerpo==='pez'?pez_(a,u,pose,f,n):/z/.test(a.det||'')||a.especie==='cocodrilo'?reptil(a,u,pose,f,n):chico_(a,u,pose,f,n);
  // qué parte de la hoja está usada: para el recuadro que se toca y para los globos
@@ -2655,7 +2924,8 @@ function poseDe(a,t,vuela){const mov=a.path.length>0&&!(a.espera>S.min&&!a.arras
  if(a.muerto)return['muerto',0];if(vuela)return[a.dib?'corre':a.cuerpo==='ave'||a.cuerpo==='insecto'?'vuela':'camina',Math.floor(t/(l<30?70:130))%4];
  if(R.lucha&&R.lucha.a===a)return['ataca',Math.floor(t/230)%2];
  if(v<460&&v>=-400)return['ataca',v>60||v<0?1:0];
- if(mov){const co=['huir','atacar','cazar','irse'].includes(a.hace)&&!malherido(a);return[co?'corre':'camina',Math.floor(t/(co?58:Math.max(70,150-pa*12))*(l<30?1.3:1))%8]}
+ if(inmovil(a))return['echado',Math.floor(t/700)%2];
+ if(mov){const co=['huir','atacar','cazar','irse'].includes(a.hace)&&!malherido(a)&&movilidad(a)===1;return[co?'corre':'camina',Math.floor(t/(co?58:Math.max(70,150-pa*12))*(l<30?1.3:1))%8]}
  if(a.hace==='dormir')return['echado',Math.floor(t/1300)%2];if(a.comiendo)return['come',Math.floor(t/260)%2];
  if((a.hace==='atacar'||a.g.enojo>=60))return['ataca',0];
  const q=t%5200;return['parado',q<140?3:Math.floor(t/900)%2+(a.car==='docil'&&Math.floor(t/140)%2?0:0)]}
@@ -2668,7 +2938,7 @@ function dibujarAnimal(a,t){let [c,b]=puntoAnimal(a);const m=a.dir==='l'?-1:1,vu
  if(a.g&&a.g.miedo>=60&&!a.muerto&&!a.path.length)c+=Math.floor(t/60)%2?1:-1;
  if(pose==='ataca'&&u>=0&&u<1){c+=Math.round(m*Math.sin(Math.PI*u)*Math.min(26,bw*.2+4));b-=Math.round(Math.sin(Math.PI*u)*Math.min(12,bh*.16))}
  // malherido: rengueá
- if(malherido(a)&&a.path.length)b+=Math.round(Math.max(0,Math.sin(t/130))*Math.min(4,bh*.05));
+ if((malherido(a)||movilidad(a)<1)&&a.path.length)b+=Math.round(Math.max(0,Math.sin(t/130))*Math.min(4,bh*.05));
  {const q=sacudon(a);if(q){c+=Math.round(q.dx*q.f*Math.min(12,bw*.08+3));b+=q.u<.3?-2:0}}
  if(R.lucha&&R.lucha.a===a){c+=Math.round(Math.sin(t/70)*3);b+=Math.round(Math.sin(t/110)*2)-16}
  const caja=[m>0?c+bx:c-bx-bw,b-by,bw,bh],an=Math.min(bw,Math.max(8,a.cuerpo==='cuadrupedo'?bw*.8:bw*.75));
@@ -2677,7 +2947,7 @@ function dibujarAnimal(a,t){let [c,b]=puntoAnimal(a);const m=a.dir==='l'?-1:1,vu
  copiarHoja(cx,s,c,b,m);
  if(a.mk.quemadura!=null||a.mk.mojado!=null){const mk={};for(const k of ['quemadura','mojado'])if(a.mk[k]!=null)mk[k]=a.mk[k];drawMarks(mk,caja[0]+bw*.25,caja[1]+bh*.35,bw*.5,Math.max(bh*.4,6),a.id.length*13)}
  if(a.mk.podrido!=null)for(let k=0;k<3;k++)P('#1a1a1a',c-6+k*6+Math.round(Math.sin(t/120+k)*4),caja[1]-8-((Math.floor(t/90)+k*5)%8),2,2);
- if(pose==='echado'&&bw>=20)zz(c+m*bw/3,caja[1]-2,t);
+ if(pose==='echado'&&bw>=20&&a.hace==='dormir')zz(c+m*bw/3,caja[1]-2,t);
  toque(a.nombre,a.especie+' · '+a.cm[0]+' × '+a.cm[1]+' cm · '+(a.muerto?'muerto':CAR_N[a.car]+' · '+estadoA(a)),[caja[0],caja[1]-2,bw,bh+4])}
 // un ícono chico para el panel: el animal mismo
 function iconoAnimal(a,s){const cv=document.createElement('canvas');cv.width=cv.height=s;const g=cv.getContext('2d');g.imageSmoothingEnabled=false;g.fillStyle='#f3e8d2';g.fillRect(0,0,s,s);const h=hojaDe(a,a.muerto?'muerto':'parado',0),[x,y,w,q]=h.caja,z=Math.min((s-6)/w,(s-6)/q);
@@ -2850,6 +3120,8 @@ function figura(L,c,b,o){
  const bj=sit||enPiso?0:Math.round(g.baja||0)+(pose==='bailar'?Math.round(Math.abs(Math.sin(t/140))*3):0),s=Math.round(b-85+low-salto-(walk?Math.abs(Math.cos(f))*2:0)+bj),X=x=>m<0?c-x:c+x,Q=(k,x,y,w,h)=>P(k,Math.round(m<0?c-x-w:c+x),Math.round(s+y),w,h),fin=85-low;
  const piel=L.pollera?L.piel:L.pan,piel2=L.pollera?L.piel2:L.pan2,lejos=L.pollera?L.piel2:shade(L.pan,-12);
  const inc=Math.round((g.tor||0)+(lado&&walk>1?4:0)),U=(k,x,y,w,h)=>Q(k,x+inc,y,w,h),XU=x=>X(x+inc);
+ // lo que queda de una pierna que ya no está
+ const ft=falta||{},munon=(x,l)=>{const y=L.pollera?8:0;Q(l?lejos:piel,x,50,12,9+y);Q('#8a0f12',x,58+y,12,4);Q('#6a0c10',x+1,62+y,3,3);Q('#a3161b',x+6,62+y,3,4);Q('#8a0f12',x+10,61+y,2,3);Q('#d8c9a8',x+4,61+y,2,4);if(o.her&&o.her.some(w=>w.k!=='venda')||S.sangre.length)for(let j=0;j<2;j++)Q('#b01217',x+3+j*5,66+y+((Math.floor(t/70)+j*7)%16),2,4)};
  // piernas
  // sentado en algo: los muslos van hacia adelante y las piernas cuelgan del borde
  if(sit){if(lado){Q(piel2,-8,48,29,12);Q(piel,11,56,10,14);Q(L.zap,11,68,16,6)}
@@ -2859,8 +3131,8 @@ function figura(L,c,b,o){
  else if(pose==='sentarse'){if(lado){Q(piel,-12,50,32,9);Q(piel2,-6,50,20,3);Q(L.zap,12,57,14,6)}else{Q(piel,-24,49,48,10);Q(piel2,-22,49,18,4);Q(piel2,6,49,16,4);Q(L.zap,-13,57,12,6);Q(L.zap,2,57,12,6)}}
  else if(!low){
   if(lado){const pierna=(a,k1)=>{const fx=walk?Math.sin(a)*(walk>1?15:11):0,al=walk?Math.max(0,Math.cos(a))*(walk>1?11:6):0,py=79-bj-al,kx=fx*.45+(walk?3+al*.7:bj*.55),ky=65-bj*.6-al*.4;linea(k1,X(0),s+53,X(kx),s+ky,11);linea(k1,X(kx),s+ky,X(fx),s+py-3,10);Q(L.zap,Math.round(fx)-6,py,16,6)};
-   pierna(f+Math.PI,walk||bj?lejos:piel2);pierna(f,piel)}
-  else for(const [x,k] of [[-14,1],[2,-1]]){const u=walk?Math.round(Math.max(0,Math.sin(f)*k)*(walk>1?10:6)):0,ab=Math.round(bj*.3)*(x<0?-1:1);Q(piel,x+ab,50,12,29-u-bj);Q(piel2,x+ab+1,50,4,27-u-bj);Q(L.zap,x+ab-1,79-u-bj,14,6);if(walk&&u>3)Q('rgba(0,0,0,.25)',x+ab-1,83-u,14,2)}
+   if(ft.piernaI)munon(-5,1);else pierna(f+Math.PI,walk||bj?lejos:piel2);if(ft.piernaD)munon(-5);else pierna(f,piel)}
+  else for(const [x,k] of [[-14,1],[2,-1]]){if(x<0?ft.piernaI:ft.piernaD){munon(x);continue}const u=walk?Math.round(Math.max(0,Math.sin(f)*k)*(walk>1?10:6)):0,ab=Math.round(bj*.3)*(x<0?-1:1);Q(piel,x+ab,50,12,29-u-bj);Q(piel2,x+ab+1,50,4,27-u-bj);Q(L.zap,x+ab-1,79-u-bj,14,6);if(walk&&u>3)Q('rgba(0,0,0,.25)',x+ab-1,83-u,14,2)}
   if(L.pollera)Q(L.pan,lado?-12:-17,49,lado?24:34,Math.max(8,17-Math.round(bj*.4)))}
  else{Q(L.pan,-18,48,36,fin-53);Q(L.pan2,-16,48,10,fin-55);Q(L.zap,-18,fin-6,15,6);Q(L.zap,3,fin-6,15,6)}
  // manos: las del gesto, o las de la postura
@@ -2938,13 +3210,14 @@ const ladoJ=p=>R.x-p.x>.3?1:R.x-p.x<-.3?-1:blocked(Math.round(p.x)-1,Math.round(
 const privado=()=>!!(R.receta&&R.receta.g.sexo&&R.receta.fase==='golpes');
 function drawPersona(p,t){let [c,b]=pies(p.x,p.y);const mk=p.mk||{},walk=p.path&&p.path.length?(p.huir?2:1):0,L=LOOK.mujer,j=juntos()===p,rc=R.receta,dir=j?(ladoJ(p)>0?'r':'l'):p.dir,lado=dir==='l'||dir==='r',gp=mk.muerto!=null?null:sacudon(p);
  if(mk.muerto!=null){[c,b]=centroAcostado(p.x,p.y);acostada(L,c,b,true,{her:p.her,falta:p.falta,destro:p.destro})}
+ else if(tirado(p)){[c,b]=pies(p.x,p.y);c=LIM(c,90,VW-90);acostada(L,c,b+(walk?Math.round(onda(t,520,2)):0),false,{her:p.her,falta:p.falta,t})}
  else{const u=t+p.nombre.length*2700,k={t:u%27000,q:99,dir,lado,fr:dir==='d',sit:false,p:1,otra:1};if(gp)c+=Math.round(gp.dx*gp.f*8);
   const ataca=rc&&rc.tg&&rc.tg.p===p&&rc.fase==='golpes'&&DANO_A[rc.nombre];
   const g=j?gestoJuntos(t):gp?gestoGolpeado(k,gp):walk===2?{i:[lado?8:-17,Math.sin(t/90)*5-3],d:[lado?12:17,-Math.sin(t/90)*5-3],boca:'grita'}:walk?null:ataca?{i:lado?[13,12]:[-6,9],d:lado?[16,16]:[7,8],baja:6,boca:'grita',ojos:'cerrados',cab:[lado?-3:0,1]}:ANIM_OTROS[Math.floor(u/27000)%4](k,{});
   figura(L,c,b,{dir,pose:'normal',walk,f:t/(walk===2?62:95),t,g,her:p.her,falta:p.falta})}
  const r=mk.muerto!=null?[c-80,b-38,160,34]:[c-18,b-62,36,50],m2={};for(const q in mk)if(q!=='muerto'&&!((q==='herido'||q==='sangre')&&(p.her||[]).length))m2[q]=mk[q];
  if(Object.keys(m2).length)drawMarks(m2,...r,p.nombre.length*17+5);
- toque(p.nombre,'170 cm de alto',mk.muerto!=null?[c-85,b-42,170,46]:[c-23,b-90,46,92])}
+ toque(p.nombre,'170 cm de alto'+(cuerpoTexto(p)?' · '+cuerpoTexto(p):''),mk.muerto!=null?[c-85,b-42,170,46]:[c-23,b-90,46,92])}
 const ANIM_OTROS=[k=>quieto_(k),k=>ANIM.usar_celular(k,{}),k=>quieto_(k),k=>ANIM.pensar(k,{})];
 const gestoJuntos=t=>{const be=R.receta&&R.receta.nombre==='besar';return{d:[24,33+Math.round(onda(t,900,3))],i:[23,24],cab:[be?3+Math.round(onda(t,1300,1)):4,be?0:3],ojos:'cerrados',tor:3}};
 
@@ -3013,6 +3286,8 @@ function drawGuy(t,l){
  if(l.modo==='echado'||pose==='acostarse'){if(l.modo!=='echado')[c,b]=centroAcostado(R.x,R.y);acostada(L,c,b,false,{her:S.her,falta:S.falta,t,duerme:S.desm||(a&&a.name==='dormir')});if(a&&a.name==='dormir')zz(c-60,b-44,t);if(S.desm)for(let k=0;k<3;k++){const g=t/420+k*2.09;P('#ffd84a',c-68+Math.round(Math.cos(g)*15),b-46+Math.round(Math.sin(g)*4),4,4)}toque('Daniel',S.desm?'desmayado':'170 cm de alto',[c-85,b-42,170,46]);return}
  // en el piso, con el animal encima: patalea y se cubre con los brazos
  if(R.lucha){[c,b]=centroAcostado(R.x,R.y);c+=Math.floor(t/70)%2?1:-1;acostada(L,c,b,false,{her:S.her,falta:S.falta,t});for(const [k,x] of [[0,-28],[1,-44]]){const y=b-34-Math.round(Math.abs(onda(t+k*160,330,9)));linea(L.ropa,c+x,b-26,c+x+5,y+7,7);P(L.piel,c+x+2,y,7,8)}toque('Daniel','forcejeando',[c-85,b-42,170,46]);return}
+ // sin las dos piernas anda por el piso, a los codazos
+ if(tirado(S)&&!l.modo){[c,b]=pies(R.x,R.y);c=LIM(c,90,VW-90);acostada(L,c,b+(here?0:Math.round(onda(t,520,2))),false,cuerpo);toque('Daniel',cuerpoTexto(S),[c-85,b-42,170,46]);return}
  if(l.modo==='sentado')pose='sentado';
  const j=juntos();if(j){const q=pies(j.x,j.y);const g=24*ladoJ(j);figura(L,q[0]+g,q[1]+1,Object.assign({dir:g>0?'l':'r',pose:'normal',t,g:gestoJuntos(t)},cuerpo));toque('Daniel','170 cm de alto',[q[0]+g-23,q[1]-90,46,92]);return}
  const walk=here?0:R.run?2:1,suelto=here&&a&&!rc&&!R.hit&&!l.modo&&!a.obj&&!a.look&&!a.mira&&!a.limpia&&!a.slide,dir=R.arr?dirArrastre():l.modo&&l.dir||(suelto&&R.dir==='u'?'d':R.dir),lado=dir==='l'||dir==='r',k={t:at,q:falta,p:R.an?falta/R.an.n:1,dir,lado,fr:dir==='d',sit:pose==='sentado'||pose==='sentarse'};
@@ -3030,6 +3305,7 @@ function drawGuy(t,l){
  else if(a&&!a.slide&&['normal','sentado','sentarse'].includes(pose))g=gestoDeAct(a,k);
  else if(!a)g=quieto_(k);
  if(gp)c+=Math.round(gp.dx*gp.f*7);
+ if(walk&&movilidad(S)<1){b-=Math.round(Math.abs(Math.sin(t/150))*5);c+=Math.round(Math.sin(t/150)*2)}
  // si lleva algo que el gesto no usa, la mano lo sostiene
  if((enseres||(a&&walk&&['tomar_mate','usar_celular'].includes(a.name)))&&!(g&&g.mano)&&!(rc&&['apunta','vuela'].includes(rc.fase))){const z=enseres?tamDe(a.item):[7,16],gr=z[0]>30||z[1]>34;g=Object.assign({},g,gr?{i:[-10,43],d:[12,42]}:{d:[18,47],pd:null})}
  if(g&&g.dx)c+=dir==='l'?-g.dx:g.dx;
@@ -3042,7 +3318,7 @@ function drawGuy(t,l){
  if(!(g&&g.mano))enMano(t,c,s);
  if(S.etapa>=2)for(let k=0;k<3;k++){const g=t/420+k*2.09;P('#ffd84a',c+Math.round(Math.cos(g)*17)-2,s-7+Math.round(Math.sin(g)*4),4,4)}
  if(R.think){cx.fillStyle='#fff';cx.font='14px "Press Start 2P",monospace';cx.fillText('.'.repeat(1+Math.floor(t/350)%3),c-20,s-10)}
- toque('Daniel','170 cm de alto',[c-23,s-6,46,b-s+8])}
+ toque('Daniel',cuerpoTexto(S)||'170 cm de alto',[c-23,s-6,46,b-s+8])}
 
 /* ---------- todo junto ---------- */
 // lo que se puede tocar: nombre, detalle y recuadro en cm
@@ -3067,7 +3343,7 @@ function draw(t){
  const v=R.receta&&R.receta.fase==='vuela'&&R.receta.tool&&R.receta.vuelo;
  if(v&&v.x!=null)L.push([9e3,()=>{const sp=spriteOf(R.receta.tool),[w,h]=tamDe(R.receta.tool);O('rgba(0,0,0,.2)',v.x-w/2,v.de[1]+80+(v.a[1]-v.de[1]-40)*v.p,w,6);cx.save();cx.translate(Math.round(v.x),Math.round(v.y));cx.rotate(v.p*7);cx.drawImage(sp,-Math.round(w/2),-Math.round(h/2),w,h);cx.restore()}]);
  L.sort((a,b)=>a[0]-b[0]);for(const x of L)x[1]();
- cx.restore();drawParts();drawGotas();
+ cx.restore();dibujarPunteria(t);drawParts();drawGotas();
  if(hasCond('inundacion')){P('rgba(60,130,210,.28)',0,PARED,VW,VH-PARED);for(let k=0;k<14;k++)P('rgba(220,240,255,.5)',(k*139+Math.floor(t/16))%VW,PARED+((k*199)%(VH-PARED)),22,3)}
  if(e.rain)P('rgba(40,60,90,.15)',0,0,VW,VH);
  if(hasCond('tormenta')&&!R.paused){if(performance.now()>R.flashT+3000&&Math.random()<.004)R.flashT=performance.now();if(performance.now()-R.flashT<120)P('rgba(255,255,255,.55)',0,0,VW,VH)}
@@ -3254,7 +3530,11 @@ function gestoDeReceta(a,k){const it=a.tool,n=a.nombre,first=!a.n,u=Math.max(0,M
  const F=(ini,atras,pega,ai,aa,ap)=>{const I=first?ini:pega,A=first?ai:ap,q=u<.15?I:u<.62?I.map((v,j)=>v+(atras[j]-v)*suave((u-.15)/.47)):u<.72?atras:atras.map((v,j)=>v+(pega[j]-v)*Math.pow((u-.72)/.28,2)),g=u<.15?A:u<.62?A+(aa-A)*suave((u-.15)/.47):u<.72?aa:aa+(ap-aa)*Math.pow((u-.72)/.28,2);return[q,g]};
  const arma=(g,m2)=>(x,y,m)=>it&&cosa(it,x,y,g,m);
  if(n==='pegarle'){const der=(a.n||0)%2===0,[q]=F([10,34],[2,30],L?[31,24]:[8,k.fr?46:-4],0,0,0),z=L?[13,30]:[-9,30];return der?{d:q,i:z,tor:L?u*4:0,cab:[u>.8?2:0,0],boca:'grita',mano:1}:{d:z.map((v,j)=>j?v:Math.abs(v)),i:L?q:[-q[0],q[1]],tor:L?u*4:0,boca:'grita',mano:1}}
- if(n==='disparar'){const r=!first&&u<.4?(1-u/.4):0,larga=tipo==='escopeta',s=first?suave(u/.6):1,D=L?[larga?12:28,larga?30:26]:[4,k.fr?40:0];return{d:[2+(D[0]-2)*s,52+(D[1]-52)*s],i:larga||!L?(L?[26,30]:[-3,D[1]]):[20,29],pd:arma(L?-r*.5:k.fr?1.4:-1.4),cab:[larga&&L?3:0,1],tor:L?-r*4:0,ojos:null,mano:1,despues:r>.55?(c,sy,m)=>{const x=c+(L?(larga?100:44)*m:4),y=sy+(L?24:k.fr?64:-26);O('#ffd84a',x-9,y-8,18,16);O('#fff',x-5,y-4,10,8);P('#ff9a1a',x-14,y-1,28,3);P('#ff9a1a',x-1,y-13,3,26)}:null}}
+ // apunta a la parte exacta: el caño sigue al blanco, y al tirar patea para arriba
+ if(n==='disparar'){const f=a.fa||ficha('pistola'),larga=!!f.larga,fz=f.retroceso/4,r=!first&&u<.6?1-u/.6:0,s=first?suave(u/.45):1,D=L?[larga?12:28,larga?30:27]:[4,k.fr?40:0],temb=first?nervios()*Math.sin(t/38)*1.6:0;
+  const pd=(x,y,m)=>{if(!it)return;let g=L?0:k.fr?1.4:-1.4;if(a.punto){g=Math.atan2(a.punto[1]-y,(a.punto[0]-x)*m);g=L?LIM(g,-1.2,1.2):k.fr?LIM(g,.5,2.6):LIM(g,-2.6,-.5)}g=g+(L?(1-s)*.9:0)-(L||!k.fr?1:-1)*r*.26*fz;cosa(it,x,y,g,m);const n=tamDe(it)[0]*(larga?.88:.75),bx=x+Math.cos(g)*n*m,by=y+Math.sin(g)*n-(larga?0:4);if(!r)a.boca=[bx,by];
+   if(r>.72){const z=larga?1.5:1;O('#ff9a1a',bx-10*z,by-9*z,20*z,18*z);O('#ffd84a',bx-7*z,by-6*z,14*z,12*z);O('#fff',bx-4*z,by-3*z,8*z,6*z);P('#ffd84a',bx+m*8*z,by-1,10*z*m,3)}else if(r)O('rgba(190,190,190,'+(r*.6).toFixed(2)+')',bx-6,by-10-(1-r)*14,12,10)};
+  return{d:[2+(D[0]-2)*s-(L?r*5*fz:0),52+(D[1]-52)*s-r*3*fz],i:larga||!L?(L?[26-r*5*fz,30-r*3*fz]:[-3,D[1]]):[20-r*3,29],pd,cab:[larga&&L?3-r*3*fz:0,1],tor:L?-r*6*fz:0,baja:first?s*3:3,ojos:r>.6?'cerrados':null,mano:1}}
  if(tipo==='sierra'&&n!=='verter'){const v=Math.floor(t/40)%2?1:-1,q=clave(u*1000,[[0,[19,38]],[450,[14,32]],[1000,[22,40]]],false);return{d:L?[q[0]-6,q[1]+v]:[7,40+v],i:L?[q[0]+4,q[1]-4+v]:[-5,38+v],pd:arma((L?.1:k.fr?1.1:-1.1)+v*.03),cab:[v>0?1:0,1],tor:L?4:0,boca:'grita',mano:1,despues:(c,s,m)=>{for(let j=0;j<3;j++)O('rgba(160,160,160,.35)',c-m*(8+j*9)-5,s+24-((t/50+j*6)%20),10,9)}}}
  if(n==='apuñalar'||(tipo==='punta'&&n==='cortar')){const [q,g]=F([12,44],[-3,30],L?[31,33]:[7,k.fr?48:-4],.4,-.35,.05);return{d:q,i:L?[17,28]:[-14,32],pd:arma(L?g:g+(k.fr?1.3:-1.4)),tor:L?(u>.72?6:-2):0,cab:[u>.72?2:0,0],boca:'grita',mano:1}}
  if(n==='descuartizar'){const [q,g]=F([14,40],L?[6,0]:[12,-4],L?[29,52]:[7,56],.4,-1.9,.75);return{d:q,i:L?[22,54]:[-8,54],pd:arma(L?g:k.fr?g+.8:-g-1.2),tor:L?(u>.72?7:0):0,cab:[u>.72?2:0,u>.72?2:0],boca:u>.72?'grita':null,mano:1}}
