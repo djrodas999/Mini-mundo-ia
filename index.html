@@ -166,7 +166,7 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;border:3px solid va
 const $=id=>document.getElementById(id);
 // 1 píxel = 1 cm. Un casillero mide 60 x 60 cm; la pared, 250 cm de alto (125 px). OY lleva la fila de casilleros al dibujo.
 const T=60,GW=12,GH=12,MIN_GAP=12000,PARED=125,OY=PARED-T,VW=GW*T,VH=GH*T+OY;
-const BUILD='v34 · 21/12';
+const BUILD='v35 · 22/12';
 // cv es el cuarto entero, dibujado aparte; pan es lo que se ve por la cámara
 const mundo=document.createElement('canvas');mundo.width=VW;mundo.height=VH;
 const cv=mundo,cx=cv.getContext('2d'),pan=$('cv'),px=pan.getContext('2d');
@@ -569,6 +569,7 @@ function createItem(c,quiet){const n=String(c.nombre||c.n||'').trim().slice(0,40
  if(l.startsWith('inv')&&!pesado(it))it.where='inv';else{const o=OBJ.find(o=>o.id===idMueble(l)&&o.u);if(!o||!apoyar(it,o))poner(it,...(o&&o.u||tile()))}
  S.items.push(it);if(S.items.length>40)S.items.shift();if(!quiet)log('s','Nuevo objeto: '+n+' ('+placeName(it)+')');if(it.forma==='otro'&&S.key&&!c.noDraw)drawQueue.push(it.id);renderItems();return it}
 function grab(i){if(i&&i.where!=='inv'&&pesado(i)){log('s',i.n+' es muy grande para llevarlo encima.');return false}
+ if(i&&i.where!=='inv'&&!manos(S).length){log('s','Daniel no tiene manos para agarrar '+i.n+'.');return false}
  if(i&&i.where!=='inv'){if(!i.on)R.tras={t:reloj()};delete i.suelto;i.where='inv';delete i.on;delete i.sx;delete i.sy;log('a','Agarra '+i.n);renderItems()}return true}
 function guessForma(n){if(/^(un[oa]s? |las? |el )?(monedas?|pepitas?|barras?) de oro/.test(norm(n)))return'oro';if(/\b(hombre|mujer|persona|tipo|tipa|chico|chica|señor|señora|vecin[oa]|ladron)\b.*\b(muert|tirad|desmayad|inconsciente|asesinad)/.test(norm(n)))return'cuerpo';
  for(const w of norm(n).normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/[^a-zñ]+/)){if(!w)continue;if(LIBS[w])return w;if(ALIAS[w])return ALIAS[w];const s2=w.replace(/e?s$/,'');if(LIBS[s2])return s2;if(ALIAS[s2])return ALIAS[s2]}return null}
@@ -591,6 +592,50 @@ for(const p of S.personas||[])if(blocked(Math.round(p.x),Math.round(p.y))){const
 try{const mk=m=>{const q=/Día (\d+) (\d{2}):(\d{2})/.exec(String(m));return q?(+q[1])*1440+(+q[2])*60+(+q[3]):0};
  if(Array.isArray(S.mem))S.mem.sort((a,b)=>mk(a)-mk(b))}catch(e){}
 const FRAGIL=['vaso','botella','taza','plato','foto','notebook','celular','radio','frasco','reloj','linterna','anillo'];
+
+// ANATOMÍA — De qué está hecho cada ser: partes adentro de partes. Lo que se pierde arriba se lleva lo de abajo
+/* cuerpo → brazo → antebrazo → mano · cuerpo → pierna → pantorrilla → pie · cuerpo → cabeza → orejas
+   En los animales: pata → garra, cabeza → orejas, cuernos, trompa; los pájaros tienen alas.
+   o.falta = {parte:1} con lo que perdió. tiene() mira también a los de arriba: sin brazo no hay mano. */
+const PADRE={antebrazoD:'brazoD',antebrazoI:'brazoI',manoD:'antebrazoD',manoI:'antebrazoI',pantorrillaD:'piernaD',pantorrillaI:'piernaI',pieD:'pantorrillaD',pieI:'pantorrillaI',orejaD:'cabeza',orejaI:'cabeza',
+ garra:'pata',garra2:'pata2',garra3:'pata3',garra4:'pata4',oreja:'cabeza',oreja2:'cabeza',cuerno:'cabeza',trompa:'cabeza'};
+const PARTES_H=['cabeza','orejaD','orejaI','brazoD','antebrazoD','manoD','brazoI','antebrazoI','manoI','piernaD','pantorrillaD','pieD','piernaI','pantorrillaI','pieI'];
+// todas las partes que ese ser tiene de nacimiento
+function partesTodas(o){if(!o.especie)return PARTES_H;const L=partesDe(o).slice();
+ if((o.dib||o.cuerpo)==='cuadrupedo'){const F=baseDe(o)||FORMA_A.bestia,m=o.mod||{};for(const p of L.filter(p=>/^pata/.test(p)))L.push(p.replace('pata','garra'));if((m.orejas||F.or)!=='nada')L.push('oreja','oreja2');if(m.cuernos||F.cue)L.push('cuerno');if(F.trompa)L.push('trompa')}
+ if(o.cuerpo==='ave')L.push('ala','ala2');return L}
+const raizDe=p=>{while(PADRE[p])p=PADRE[p];return p};
+const tieneF=(f,p)=>{if(f)for(let q=p;q;q=PADRE[q])if(f[q])return false;return true};
+const tiene=(o,p)=>p==='torso'||tieneF(o.falta,p);
+// de un brazo o una pierna, cuántos tramos quedan: 3 entero, 2 sin mano, 1 hasta el codo, 0 nada
+const TRAMO={brazo:['brazo','antebrazo','mano'],pierna:['pierna','pantorrilla','pie']};
+function quedaDe(f,cual,lado){let n=0;for(const p of TRAMO[cual]){if(!tieneF(f,p+lado))break;n++}return n}
+// un golpe que nadie apuntó puede llevarse el brazo entero, desde el codo o solo la mano
+function detalle(o,p){const h=p==='cabeza'?null:partesTodas(o).find(q=>PADRE[q]===p&&tiene(o,q));return h&&Math.random()<.5?detalle(o,h):p}
+const manos=o=>['D','I'].filter(l=>tiene(o,'mano'+l));
+// cuánto sangra y cuánto lastima perder cada una
+const PIERDE={cabeza:[.5,999],brazo:[1.9,26],antebrazo:[1.4,20],mano:[.9,14],pierna:[1.9,32],pantorrilla:[1.5,24],pie:[.9,15],oreja:[.25,6],pata:[1.9,30],garra:[.9,14],cola:[.5,10],cuerno:[.2,6],trompa:[1.3,24],ala:[1,18]};
+const clasePt=p=>p.replace(/([a-z])[DI]$|\d+$/,'$1');
+const pierdeDe=p=>PIERDE[clasePt(p)]||[.5,12];
+
+/* ---------- "se arranca un brazo", "cortale la cola al tigre", "pierde una pierna" ---------- */
+const PT_RE='(antebrazos?|brazos?|manos?|piernas?|pies?|patas?|zarpas?|garras?|pezunas?|cabeza|cola|rabo|orejas?|cuernos?|trompa|alas?)';
+const RE_PIERDE=new RegExp('\\b(arranc\\w*|arranqu\\w*|amput\\w*|cort\\w*|cercen\\w*|mutil\\w*|rebana\\w*|desprend\\w*|perd\\w*|pierd\\w*|caig\\w*|cae|caen|cayo|queda sin|quede sin|quedarse sin)\\b(?:\\s+(?:a|de|del|al|cuajo|daniel|si|mismo|propio|propia|con|la mujer))*\\s+(?:(?:el|la|los|las|un|una|su|sus|tu|tus|mi|otro|otra|propio|propia|media|medio|solo)\\s+)*'+PT_RE+'\\b');
+const RE_DECAP=/\bdecapit\w*/;
+// → {quien, parte, hace}: hace = lo hace Daniel con sus manos (si no, le pasa). null = no pide eso
+function ordenPerder(texto){const t=da(texto),d=RE_DECAP.exec(t),q=d||RE_PIERDE.exec(t);if(!q||/\b(no|sin que|casi)\s+(?:(?:se|te|le|lo|la)\s+)*$/.test(t.slice(0,q.index))||/\?/.test(t))return null;
+ const v=q[1]||'',pt=d?'cabeza':q[2];if(!d&&/^(perd|pierd)/.test(v)&&pt==='cabeza')return null;if(/^(cae|caen|cayo|caig)/.test(v)&&/\b(al|a los|de|en) (pie|pies|cabeza)\b/.test(t))return null;
+ const antes=t.slice(0,q.index),va=x=>t.includes(da(x.nombre).replace(/^la /,'')),{m,v:vivo}=animalEn(t),otro=personasVivas().find(va)||vivo||m||null,no=otro?(otro.especie?[da(otro.nombre),otro.especie]:[da(otro.nombre).replace(/^la /,'')]):[],enA=no.some(n=>antes.includes(n));
+ const pasa=/^(perd|pierd|cae|caen|cayo|caig|qued)/.test(v)||/(an|en|aron|aran|ieron)$/.test(v)&&/\b(le|se le|les)\s*$/.test(antes),mismo=/\b(se|te)\s*$/.test(antes)||/(te|se)$/.test(v)&&!/^(corte|arranque|ampute|mutile|cercene)$/.test(v)||/\b(si mismo|propi[oa])\b/.test(t);
+ const aDan=/\b(a|de) dan(iel)?\b/.test(t),parte=d?'cabeza':parteDicha('en la '+t.slice(q.index+q[0].length-pt.length));
+ if(!otro||aDan||(mismo&&!enA)||(enA&&/\ble\s*$/.test(antes)&&!pasa&&!/\b(a|al|a la) *$/.test(antes)&&!/\b(a|al)\b/.test(antes)))return otro||aDan||mismo||pasa||/\bdan/.test(t)?{quien:S,parte}:null;
+ return{quien:otro,parte,hace:!pasa&&!(mismo&&enA)}}
+function perderDirector(texto,o){const L=S.dead?null:ordenPerder(texto);if(!L)return false;const q=L.quien,parecido=x=>x&&!!RE_PIERDE.exec(da((x.accion_libre||'')+' '+(x.actividad||'')));
+ o.hacer=lista(o.hacer).filter(h=>!parecido(h)&&!(q===S&&/cort|arranc/.test(da(h.accion_libre||''))));o.evento='';o.muerte='';o.nivel='claro';if(o.efecto)delete o.efecto.salud;
+ if(L.hace){const ya=lista(o.accion).filter(a=>a.gesto),x=ya.find(a=>DANO_A[gestoDe(a.gesto)])||{},muerto=estaMuerto(q),c=/\bcon\s+(?:(?:el|la|un|una|tu|su)\s+)?([a-zñ ]+?)(?:$|[.,;]| en | a | al )/.exec(da(texto)),it=c&&buscaCosa(c[1]),arma=x.arma||(it&&!pesado(it)?it.n:c&&es({n:c[1]},'arma')?c[1]:'');
+  o.accion=[{gesto:muerto?'descuartizar':x.gesto&&!/^(golpear|pegarle)$/.test(gestoDe(x.gesto))?x.gesto:'cortar',arma,blanco:q.nombre,parte:L.parte,corta:1}];o.herida=[];return true}
+ const con=lista(o.herida).map(h=>h.con).find(c=>c&&!/cur/.test(da(c)))||'';o.accion=lista(o.accion).filter(a=>a.gesto&&!DANO_A[gestoDe(a.gesto)]&&!/arranc|amput/.test(da(a.gesto)));
+ o.herida=[{a:q===S?'Daniel':q.nombre,con:con||'arrancar',parte:L.parte,corta:1}];return true}
 
 // CLASES — Qué es cada cosa, de lo general a lo particular: cada una hereda lo de su clase y solo dice en qué es distinta
 /* "de" = de qué clase viene. Lo que no dice, lo hereda.
@@ -881,7 +926,7 @@ const GESTOS={
  fumar:{pose:'normal',n:3,yo:1,ms:2600,arma:/cigarro|porro|pipa/,marca:null,fuma:1},
  coger:{pose:'acostarse',n:8,ms:520,arma:null,marca:null,sexo:1}};
 // otras palabras para el mismo gesto
-const GESTO_N={mimar:'acariciar',acariciarlo:'acariciar',acariciarla:'acariciar',alimentarlo:'alimentar',alimentarla:'alimentar','dar de comer':'alimentar','darle de comer':'alimentar',espantar:'echar',ahuyentar:'echar',echarlo:'echar',echarla:'echar',arrojar:'lanzar',aventar:'lanzar',tirar:'lanzar',revolear:'lanzar',estampar:'lanzar',estrellar:'lanzar',destapar:'abrir',forzar:'abrir',revisar:'abrir',destruir:'romper',destrozar:'romper','partir en dos':'partir','partir al medio':'partir',despedazar:'descuartizar',trozar:'descuartizar',desmembrar:'descuartizar',destripar:'descuartizar',decapitar:'descuartizar',arrastrar:'sacar',reventar:'romper',patear:'golpear',pegar:'golpear',aserrar:'cortar',serruchar:'cortar',tomar:'beber',incendiar:'quemar',mojar:'verter',volcar:'verter',acuchillar:'apuñalar'};
+const GESTO_N={mimar:'acariciar',acariciarlo:'acariciar',acariciarla:'acariciar',alimentarlo:'alimentar',alimentarla:'alimentar','dar de comer':'alimentar','darle de comer':'alimentar',espantar:'echar',ahuyentar:'echar',echarlo:'echar',echarla:'echar',arrojar:'lanzar',aventar:'lanzar',tirar:'lanzar',revolear:'lanzar',estampar:'lanzar',estrellar:'lanzar',destapar:'abrir',forzar:'abrir',revisar:'abrir',destruir:'romper',destrozar:'romper','partir en dos':'partir','partir al medio':'partir',despedazar:'descuartizar',trozar:'descuartizar',desmembrar:'descuartizar',destripar:'descuartizar',decapitar:'cortar',arrancar:'cortar',amputar:'cortar',mutilar:'cortar',arrastrar:'sacar',reventar:'romper',patear:'golpear',pegar:'golpear',aserrar:'cortar',serruchar:'cortar',tomar:'beber',incendiar:'quemar',mojar:'verter',volcar:'verter',acuchillar:'apuñalar'};
 const gestoDe=x=>{x=norm(x);return GESTOS[x]?x:GESTO_N[da(x)]||x};
 // muebles livianos que Daniel puede levantar y tirar
 const LEVANTA=['camara','planta'];
@@ -929,7 +974,8 @@ function nuevaAccion(a){
  let tg=null,o=null;
  if(g.yo)tg='yo';
  else{tg=findTarget(a.blanco);o=tg&&(tg.f||tg.i||tg.p);if(!o){const x=ausenteEn(a.blanco||'');log('s','No se pudo '+a.gesto+': '+(x?x.n+' ya no está ('+x.c+')':'no encuentra '+(a.blanco||'a qué')));if(x)bubble('Ah, cierto. Ya no está.',true);return null}}
- if(g.desc)g=Object.assign({},g,{n:quedan(o).length*2+3});
+ const sola=!!(g.desc&&a.corta&&parteDicha(a.parte||''));if(g.desc)g=Object.assign({},g,{n:sola?4:quedan(o).length*2+3});
+ if(!manos(S).length&&!g.yo&&!g.amor&&!g.echa&&nom!=='pegarle'){log('s','Daniel no tiene manos para '+nom+'.');bubble('¿Con qué manos querés que lo haga?',false);return null}
  let tool=null,mueble=null;
  if(g.abre&&!(tg.i&&esCont(tg.i))){log('s','No se puede abrir: '+(o.n||o.nombre));return null}
  if(g.abre&&tg.i.abierto){log('s',tg.i.n+' ya está abierto');return null}
@@ -958,7 +1004,7 @@ function nuevaAccion(a){
  const vivoA=!!(tg&&tg.p&&tg.p.especie&&!tg.p.muerto),dest=nom==='disparar'&&!vivoA&&tg!=='yo'&&desdeArma&&llega(desdeArma)&&puestoTiro(tg,desdeArma)||(g.lanza?(desdeArma&&llega(desdeArma)?puestoTiro(tg,desdeArma):null):g.yo?tile():(tg.f?usoDe(tg.f):tg.p?alLado(tg.p):freeNeighbor(tg.i.where==='inv'?tile():itemLoc(tg.i))));
  if(!llega(dest)||(tool&&tool.where!=='inv'&&!llega(itemLoc(tool)))){log('s','No se pudo '+a.gesto+': no hay por dónde llegar');return null}
  const nomDe=x=>x?(x.n||x.nombre||''):'';
- R.receta={g,tg,o,tool,mueble,est:a.est||null,estArma:a.estArma||null,nombre:nom,parteT:parteDicha(a.parte||''),fase:(mueble||(tool&&tool.where!=='inv'))?'irArma':(g.yo?'golpes':'irBlanco'),n:0,next:0,dest,
+ R.receta={sola,corta:a.corta?1:0,g,tg,o,tool,mueble,est:a.est||null,estArma:a.estArma||null,nombre:nom,parteT:parteDicha(a.parte||''),fase:(mueble||(tool&&tool.where!=='inv'))?'irArma':(g.yo?'golpes':'irBlanco'),n:0,next:0,dest,
   px:centroDe(tg)[0],py:centroDe(tg)[1],
   desc:g.lanza?'lanzar '+nomDe(mueble||tool)+' contra '+nomDe(o):label(nom).toLowerCase()+(nomDe(o)?' a '+nomDe(o):'')};
  R.act={name:'accion_libre',desc:R.receta.desc,obj:g.yo?null:(tg.f||null),left:60,pose:g.pose,faced:1,item:tool||null,held:tool&&tool.where==='inv'?1:0};
@@ -1022,7 +1068,7 @@ function finishAccion(){
  const g=a.g;let m1=null,m2=null;
  const an=a.tg&&a.tg.p&&a.tg.p.especie?a.tg.p:null;if(an){an.espera=0;gestoAnimal(an,a.nombre,g,a.tool,a.res&&a.res.n);if(an.aturd)an.espera=an.aturd}
  if(g.abre&&a.tg.i)vaciar(a.tg.i);
- if(g.desc)finDescuartizar(a.tg.p);
+ if(g.desc&&!a.sola)finDescuartizar(a.tg.p);
  // lo roto queda roto de verdad, y con una herramienta fuerte también lo cortado
  if(a.tg&&!a.tg.p&&a.tg!=='yo'){const fuerte=a.tool&&/motosierra|amoladora|hacha|maza/.test(da(a.tool.n)),ya=(a.tg.f?fst(a.tg.f.id):a.tg.i).dmg||0,e0=a.nombre==='partir'?'partido':a.est||(a.nombre==='romper'||(fuerte&&a.nombre==='cortar'&&a.tg.i)?'roto':a.nombre==='golpear'||(fuerte&&a.nombre==='cortar')?'dañado':null),e=e0==='dañado'&&ya>=1?(ya>=2?'destrozado':'roto'):e0==='roto'&&ya>=2?'destrozado':e0;if(e&&e!=='movido')setState(a.tg,e);if(a.estArma&&a.tool)setState({i:a.tool},a.estArma)}
  if(g.sexo){if(a.o&&a.tg)ponerMarca(a.tg,'mancha')}
@@ -1886,23 +1932,23 @@ const malherido=a=>!a.muerto&&a.vida<a.vidaMax*.35;
 // ARMAS — A qué parte del cuerpo se apunta, si le da, qué le hace cada arma y cómo queda el que la recibe. Vale igual para todos
 /* o.hoyos = heridas de un animal en su lugar exacto {p parte, x, y (-1 a 1 dentro de la parte), k herida, m}. Las de personas van en o.her
    o.falta = lo que ya no tiene · o.roto = lo que tiene quebrado · o.sangra = cuánta sangre pierde por minuto */
-const PARTE_TX=[[/\b(cabeza|cara|frente|craneo|ojos?|nuca|cuello|garganta|hocico|sien)\b/,'cabeza'],[/\b(cola|rabo)\b/,'cola'],[/\b(patas?|piernas?|pies?|rodillas?|muslos?|tobillos?|pantorrillas?|garras?|zarpas?)\b/,'pata'],[/\b(brazos?|manos?|hombros?|codos?|munecas?)\b/,'brazo'],[/\b(pechos?|panza|torso|estomago|espalda|corazon|lomo|barriga|cuerpo|costillas|abdomen|vientre|alas?)\b/,'torso']];
+const PARTE_TX=[[/\b(cabeza|cara|frente|craneo|ojos?|nuca|cuello|garganta|hocico|sien)\b/,'cabeza'],[/\b(cola|rabo)\b/,'cola'],[/\borejas?\b/,'oreja'],[/\bcuernos?\b/,'cuerno'],[/\btrompa\b/,'trompa'],[/\balas?\b/,'ala'],[/\b(pantorrillas?|rodillas?|tobillos?)\b/,'pantorrilla'],[/\bpies?\b/,'pie'],[/\b(garras?|zarpas?|pezunas?)\b/,'garra'],[/\b(antebrazos?|codos?|munecas?)\b/,'antebrazo'],[/\bmanos?\b/,'mano'],[/\b(patas?|piernas?|muslos?)\b/,'pata'],[/\b(brazos?|hombros?)\b/,'brazo'],[/\b(pechos?|panza|torso|estomago|espalda|corazon|lomo|barriga|cuerpo|costillas|abdomen|vientre)\b/,'torso']];
 // "disparale en la pata de atrás" → 'pata atras'. '' = no lo dijo
 function parteDicha(t){t=da(t).replace(/\bcon (?:la|las|el|los|sus?|una|mis?|tus?) (?:propias? )?(?:manos?|pies?)\b|\bde pie\b|\ba mano\b/g,' ');
  for(const re of [/\b(?:en|a|al|contra) (?:(?:la|las|el|los|una?|su|sus) )*([a-z ]+)/g,/([a-z ]+)/g]){let m;re.lastIndex=0;const L=[];while((m=re.exec(t)))L.push(m[1]);
-  for(const s of L)for(const [r,p] of PARTE_TX)if(r.test(s)&&!(p==='torso'&&/\b(sac|arrastr|descuart|tir|limpi)\w*/.test(t))){const at=/\b(atras|traser[ao]|posterior)\b/.test(t)?' atras':/\b(adelante|delanter[ao])\b/.test(t)?' adelante':'',la=/\bizquierd/.test(t)?' izq':/\bderech/.test(t)?' der':'';return p+at+la}}
+  for(const s of L)for(const [r,p] of PARTE_TX)if(r.test(s)&&!(p==='torso'&&/\b(sac|arrastr|descuart|tir|limpi)\w*/.test(t))){const at=/\b(atras|traser[ao]|posterior)\b/.test(t)?' atras':/\b(adelante|delanter[ao])\b/.test(t)?' adelante':'',la=/\bizq/.test(t)?' izq':/\bder(ech|\b)/.test(t)?' der':'';return p+at+la}}
  return''}
 const TIPO_P=p=>p==='cabeza'?'c':p==='torso'?'t':'m';
-const tiene=(o,p)=>p==='torso'||!(o.falta||{})[p];
 const miembros=o=>o.especie?partesDe(o).filter(p=>/^pata/.test(p)):['piernaD','piernaI'];
 // lo que se dijo con palabras pasa a una parte de ESE cuerpo. null = no la tiene
 function parteEn(o,dicha){if(!dicha)return null;const [p,...m]=String(dicha).split(' ');let L;
  if(p==='cabeza'||p==='torso')L=[p];
- else if(o.especie){L=p==='cola'?['cola']:miembros(o);if(p!=='cola'&&L.length>2){const at=['pata2','pata4'],ad=['pata','pata3'];if(m.includes('atras'))L=at;else if(m.includes('adelante')||p==='brazo')L=ad}}
- else{L=p==='brazo'?['brazoD','brazoI']:['piernaD','piernaI'];if(m.includes('izq'))L.reverse()}
- return L.find(q=>(q==='torso'||q==='cabeza'||!o.especie||partesDe(o).includes(q))&&tiene(o,q))||null}
+ else if(o.especie){if(['cola','oreja','cuerno','trompa','ala'].includes(p))L=[p,p+2];else{L=miembros(o);if(L.length>2){const at=['pata2','pata4'],ad=['pata','pata3'];if(m.includes('atras'))L=at;else if(m.includes('adelante')||/brazo|mano/.test(p))L=ad}
+   if(/garra|mano|pie$/.test(p)&&(o.dib||o.cuerpo)==='cuadrupedo')L=L.map(q=>q.replace('pata','garra'))}}
+ else{const q=p==='pata'?'pierna':p==='garra'?'mano':p;L=[q+'D',q+'I'];if(m.includes('izq'))L.reverse()}
+ return L.find(q=>(q==='torso'||q==='cabeza'||partesTodas(o).includes(q))&&tiene(o,q))||null}
 // cuánto le tiembla el pulso: 0 firme, 1 aterrado
-function nervios(){const p=peligro();return Math.min(1,(p?p.n*.25:0)+(R.def?.2:0)+(S.salud<50?.2:0)+((S.mk||{}).borracho!=null?.35:0)+((S.falta||{}).brazoD||(S.falta||{}).brazoI?.35:0))}
+function nervios(){const p=peligro();return Math.min(1,(p?p.n*.25:0)+(R.def?.2:0)+(S.salud<50?.2:0)+((S.mk||{}).borracho!=null?.35:0)+(manos(S).length<2?.35:0))}
 // si nadie dijo dónde, elige él: cuanto más nervioso, más al bulto
 function elegirParte(o,arma){const L=['torso','cabeza',...miembros(o)].filter(p=>p==='torso'||tiene(o,p)&&(o.especie?p==='cabeza'?partesDe(o).includes(p):true:true)),n=nervios(),r=Math.random(),mi=L.filter(p=>TIPO_P(p)==='m');
  if(L.includes('cabeza')&&r<.34-n*.22)return'cabeza';if(mi.length&&r>.78)return azar(mi);return'torso'}
@@ -1913,31 +1959,33 @@ function chanceTiro(d,p,o,f,pedida){const t=TIPO_P(p);return LIM((pedida?1.08:1)
 const efectoA=(f,d)=>f.lejos&&d>f.abre?Object.assign({},f,f.lejos):f;
 
 /* ---------- dónde está cada parte, dibujada ---------- */
-function puntoParte(o,p){if(o===S||o===R||!o.especie){const e=o===S?R:o,[c,b]=pies(e.x,e.y),caido=o!==S&&(o.mk||{}).muerto!=null||tirado(o);if(caido){const [c1,b1]=centroAcostado(e.x,e.y);return[c1+({cabeza:-72,torso:-30,brazoD:-30,brazoI:-30}[p]||35),b1-20]}
-  const l=e.dir==='l'||e.dir==='r',m=e.dir==='l'?-1:1;return{cabeza:[c+(l?2*m:0),b-74],torso:[c,b-46],brazoD:[c+(l?2*m:19),b-46],brazoI:[c-(l?0:19),b-46],piernaD:[c+(l?2*m:8),b-22],piernaI:[c-(l?0:8),b-22]}[p]||[c,b-46]}
- const [c,b0]=puntoAnimal(o),m=o.dir==='l'?-1:1,u=medidaA(o),b=b0-(o.medio==='aire'&&!o.muerto?o.z||0:0);
+function puntoParte(o,p){if(o===S||o===R||!o.especie){const e=o===S?R:o,[c,b]=pies(e.x,e.y),caido=o!==S&&(o.mk||{}).muerto!=null||tirado(o);if(caido){const [c1,b1]=centroAcostado(e.x,e.y);const q=raizDe(p),l=/I$/.test(p)?1:-1;return[c1+({cabeza:-64,torso:-22,brazoD:-30,brazoI:-30}[q]||(p===q?28:62)),b1-18+(/^(cabeza|torso)$/.test(q)?0:l*(/brazo/.test(q)?26:12))]}
+  const l=e.dir==='l'||e.dir==='r',m=e.dir==='l'?-1:1;return{cabeza:[c+(l?2*m:0),b-74],torso:[c,b-46],brazoD:[c+(l?2*m:19),b-46],brazoI:[c-(l?0:19),b-46],antebrazoD:[c+(l?2*m:19),b-38],antebrazoI:[c-(l?0:19),b-38],manoD:[c+(l?3*m:20),b-31],manoI:[c-(l?0:20),b-31],piernaD:[c+(l?2*m:8),b-26],piernaI:[c-(l?0:8),b-26],pantorrillaD:[c+(l?2*m:8),b-15],pantorrillaI:[c-(l?0:8),b-15],pieD:[c+(l?5*m:8),b-4],pieI:[c-(l?-3*m:8),b-4],orejaD:[c+(l?-3*m:13),b-73],orejaI:[c-(l?3*m:13),b-73]}[p]||[c,b-46]}
+ const gr=/^garra/.test(p);if(gr)p=p.replace('garra','pata');else p=raizDe(p);const [c,b0]=puntoAnimal(o),m=o.dir==='l'?-1:1,u=medidaA(o),b=b0-(o.medio==='aire'&&!o.muerto?o.z||0:0);
  if((o.dib||o.cuerpo)==='cuadrupedo'){const F=baseDe(o)||FORMA_A.bestia,M=o.mod||{},l=F.len*(M.largo||1)*u/2,ra=F.cu[1]*Math.PI/180,cu=F.cu[0]*(M.cuello||1)+.12,bajo=o.muerto||inmovil(o)||o.hace==='dormir';
-  const q=p==='cabeza'?[l-.16*u+Math.cos(ra)*cu*u,(1-F.pe*.36)*u+Math.sin(ra)*cu*u]:p==='cola'?[-l-.2*u,.6*u]:p==='pata'||p==='pata3'?[l-.17*u,.3*u]:/^pata/.test(p)?[-l+.17*u,.3*u]:[0,.7*u];return[c+m*q[0],b-(bajo?q[1]*.42:q[1])]}
+  const q=p==='cabeza'?[l-.16*u+Math.cos(ra)*cu*u,(1-F.pe*.36)*u+Math.sin(ra)*cu*u]:p==='cola'?[-l-.2*u,.6*u]:p==='pata'||p==='pata3'?[l-.17*u,.3*u]:/^pata/.test(p)?[-l+.17*u,.3*u]:[0,.7*u];return[c+m*q[0],b-(gr?.07*u:bajo?q[1]*.42:q[1])]}
  const a=u*(o.cuerpo==='ave'?.55:.2);return[c+m*(p==='cabeza'?u*.4:p==='cola'?-u*.4:0),b-(p==='cabeza'?a*1.5:/^pata/.test(p)?a*.3:a)]}
 
 /* ---------- lo que le hace al cuerpo ---------- */
 // anota la herida en el lugar justo. Un tajo sangra: varios juntos lo van desangrando
 function dejarHerida(o,p,k){if(k==='corte'&&!yaNoVive(o))o.sangra=Math.min(5,(o.sangra||0)+.4);const x=Math.random()*1.2-.6,y=Math.random()*1.2-.6;
  if(o.especie){(o.hoyos=o.hoyos||[]).push({p,x:Math.round(x*100)/100,y:Math.round(y*100)/100,k});if(o.hoyos.length>12)o.hoyos.shift();return}
- o.her=o.her||[];const B={cabeza:[0,9,6,5],torso:[0,38,9,7],brazoD:[18,38,1,4],brazoI:[-18,38,1,4],piernaD:[8,62,3,6],piernaI:[-8,62,3,6]}[p]||[0,38,8,7];
- o.her.push({z:p.replace(/[DI]$/,''),p,x:Math.round(B[0]+x*B[2]),y:Math.round(B[1]+y*B[3]),k:k==='hueco'?'bala':k,m:S.min});if(o.her.length>12)o.her.shift()}
-const articulo=q=>PARTE_N[q].replace(/^(el otro|la otra|la tercera|la última|otra) /,m=>/el otro/.test(m)?'un ':'una ');
+ o.her=o.her||[];const B={cabeza:[0,9,6,5],torso:[0,38,9,7],brazoD:[18,38,1,4],brazoI:[-18,38,1,4],piernaD:[8,58,3,5],piernaI:[-8,58,3,5],antebrazoD:[18,44,1,3],antebrazoI:[-18,44,1,3],manoD:[19,52,1,1],manoI:[-19,52,1,1],pantorrillaD:[8,70,3,4],pantorrillaI:[-8,70,3,4],pieD:[8,80,3,1],pieI:[-8,80,3,1],orejaD:[12,12,1,2],orejaI:[-12,12,1,2]}[p]||[0,38,8,7];
+ o.her.push({z:raizDe(p).replace(/[DI]$/,''),p,x:Math.round(B[0]+x*B[2]),y:Math.round(B[1]+y*B[3]),k:k==='hueco'?'bala':k,m:S.min});if(o.her.length>12)o.her.shift()}
+const articulo=q=>(PARTE_N[q]||'una parte').replace(/^(el otro|la otra|la tercera|la última|otra) /,m=>/el otro/.test(m)?'un ':'una ');
 const quien=o=>o===S?'Daniel':o.especie?elA(o):o.nombre;
 // pierde una parte: sale volando, sangra mucho y de ahí en más se mueve distinto
 function perderParte(o,p,ang,revienta){if(!tiene(o,p))return false;if(revienta){(o.falta=o.falta||{})[p]=1;const [x,y]=pisoDe(o);sangrar(x,y,{n:34,fz:1.7,ang,alto:o.especie?Math.min(50,o.cm[1]/2.4):76,ab:1.1});for(let k=0;k<4;k++)tirarTrozo(k%2?'hueso':'carne',o,null,ang)}
  else cortarParte(o,p,ang);
- if(o.roto)delete o.roto[p];o.sangra=Math.min(5,(o.sangra||0)+(TIPO_P(p)==='m'&&p!=='cola'?1.9:.5));if(o.mk)o.mk.sangre=S.min+900;else if(o===S)ponerMarca('yo','sangre');
- if(o.her)o.her=o.her.filter(w=>w.p!==p);if(o.hoyos)o.hoyos=o.hoyos.filter(w=>w.p!==p);caerSi(o);return true}
+ if(o.roto)delete o.roto[p];o.sangra=Math.min(5,(o.sangra||0)+pierdeDe(p)[0]);if(/^ala/.test(p)&&o.medio==='aire'){o.volaba=1;o.medio='tierra';o.z=0;o.sobre=null}if(o===S&&/^(brazo|antebrazo|mano)/.test(p))soltarLoDeLaMano();if(o.mk)o.mk.sangre=S.min+900;else if(o===S)ponerMarca('yo','sangre');
+ if(o.her)o.her=o.her.filter(w=>!w.p||tiene(o,w.p));if(o.hoyos)o.hoyos=o.hoyos.filter(w=>tiene(o,w.p));caerSi(o);return true}
+// si estaba usando algo con esa mano, se le cae
+function soltarLoDeLaMano(){const a=R.receta,i=a&&a.tool&&a.tool.where==='inv'?a.tool:R.act&&R.act.item&&R.act.item.where==='inv'?R.act.item:null;if(a)cancelarReceta();else if(i)R.act=null;if(i){dropItem(i);log('s','Se le cae '+i.n+'.')}}
 function quebrarParte(o,p){if(!tiene(o,p)||(o.roto||{})[p])return false;(o.roto=o.roto||{})[p]=1;caerSi(o);return true}
 /* Un golpe o un tiro en una parte: todo lo que lastima pasa por acá. Devuelve {n, dice, mata}.
    f = ficha del arma · base = daño si la ficha no lo dice · fuerte = golpe a fondo (puede arrancar o quebrar) */
-function herirParte(o,p,f,ang,base,fuerte){const t=TIPO_P(p),n=f.dano?f.dano[t]:base*(t==='c'?1.35:t==='m'?.75:1),Q=PARTE_N[p]?articulo(p):'',c=Cap(quien(o));let dice='',mata=false;
- if(fuerte&&f.corta&&p!=='torso'&&Math.random()<f.corta*(t==='c'&&!f.dano?.35:1)){const rev=t==='c'&&!!f.dano;if(perderParte(o,p,ang,rev)){mata=t==='c';dice=rev?'le revienta la cabeza':'le arranca '+Q}}
+function herirParte(o,p,f,ang,base,fuerte,seguro){const t=TIPO_P(p),n=f.dano?f.dano[t]:base*(t==='c'?1.35:t==='m'?.75:1),Q=PARTE_N[p]?articulo(p):'',c=Cap(quien(o));let dice='',mata=false;
+ if(fuerte&&p!=='torso'&&(seguro||f.corta&&!/^(oreja|cuerno)/.test(p)&&Math.random()<f.corta*(t==='c'&&!f.dano?.35:1))){const rev=t==='c'&&!!f.dano;if(perderParte(o,p,ang,rev&&!seguro)){mata=t==='c';dice=rev?'le revienta la cabeza':'le arranca '+Q}}
  else{dejarHerida(o,p,f.deja);
   if(fuerte&&f.quiebra&&t==='m'&&p!=='cola'&&Math.random()<f.quiebra&&quebrarParte(o,p))dice='le quiebra '+Q;
   else if(fuerte&&f.quiebra&&t==='c'&&Math.random()<f.quiebra){dice='lo deja aturdido';o.aturd=S.min+5}
@@ -1948,19 +1996,19 @@ function herirParte(o,p,f,ang,base,fuerte){const t=TIPO_P(p),n=f.dano?f.dano[t]:
 
 /* ---------- cómo se mueve el que perdió algo ---------- */
 // 1 = normal · 0 = no se puede levantar
-function movilidad(o){const f=o.falta||{},r=o.roto||{},L=miembros(o);if(!L.length)return 1;const pe=L.filter(p=>f[p]).length,q=L.filter(p=>!f[p]&&r[p]).length;if(!pe&&!q)return 1;
+function movilidad(o){const f=o.falta||{},r=o.roto||{},L=miembros(o);if(!L.length)return 1;const falto=p=>!tiene(o,o.especie?p:p.replace('pierna','pantorrilla')),punta=p=>!tiene(o,o.especie?p.replace('pata','garra'):p.replace('pierna','pie')),pe=L.filter(falto).length,q=L.filter(p=>!falto(p)&&(r[p]||punta(p))).length;if(!pe&&!q)return 1;
  if(!o.especie)return pe>=2?.14:pe+q>=2?.2:pe?.38:.55;
  if(L.length<=2&&L.length>0&&o.cuerpo!=='cuadrupedo'&&o.medio==='aire')return 1;return pe+q*.5>=2?0:pe?.45:q>1?.4:.6}
 const inmovil=o=>!!o.especie&&!o.muerto&&movilidad(o)===0;
 // una persona sin las dos piernas anda por el piso
-const tirado=o=>{const f=o.falta||{};return!o.especie&&!!f.piernaD&&!!f.piernaI};
+const tirado=o=>{const f=o.falta||{};return!o.especie&&!tieneF(f,'pieD')&&!tieneF(f,'pieI')};
 function caerSi(o){if(o.especie&&inmovil(o)){o.path=[];o.sobre=null;o.oculto=null}else if(o===S)R.run=false}
 // se desangra de a poco; de a poco también para
 function sangradoMinuto(){for(const o of [S,...personasVivas(),...vivosA()]){if(o.aturd&&o.aturd<=S.min)delete o.aturd;if(!(o.sangra>0)||(o.mk||{}).muerto!=null)continue;const n=o.sangra;o.sangra=n<.08?0:n*.965;
   if(o===S){if(!S.dead)danar(n*.55,'Se desangró',0,1)}else if(o.especie){o.vida-=n;if(o.vida<=0)matarAnimal(o,'desangrado')}else danarPersona(o,n*.55,'se desangró')}}
 // lo que se ve de lejos, para la IA y para el jugador
-function cuerpoTexto(o){const f=o.falta||{},r=o.roto||{},L=[],c={};for(const p in f)if(f[p]){const k=p.replace(/[\dDI]+$/,'');c[k]=(c[k]||0)+1}
- for(const k in c)L.push('sin '+(k==='cabeza'?'cabeza':c[k]>1?c[k]+' '+k+'s':(k==='brazo'?'un ':'una ')+k));const q=Object.keys(r).filter(p=>r[p]);if(q.length)L.push('con '+(q.length>1?q.length+' huesos rotos':(/brazo/.test(q[0])?'un brazo quebrado':'una pata quebrada'.replace('pata',o.especie?'pata':'pierna'))));
+function cuerpoTexto(o){const f=o.falta||{},r=o.roto||{},L=[],c={};for(const p in f)if(f[p]&&!(PADRE[p]&&!tieneF(f,PADRE[p]))){const k=clasePt(p);c[k]=(c[k]||0)+1}
+ for(const k in c)L.push('sin '+(k==='cabeza'?'cabeza':c[k]>1?c[k]+' '+(k==='pantorrilla'?'piernas (desde la rodilla)':k+'s'):k==='pantorrilla'?'media pierna':/^(cola|trompa)$/.test(k)?k:(/^(brazo|antebrazo|pie|cuerno|ala)$/.test(k)?'un ':'una ')+k));const q=Object.keys(r).filter(p=>r[p]);if(q.length)L.push('con '+(q.length>1?q.length+' huesos rotos':(/brazo/.test(q[0])?'un brazo quebrado':'una pata quebrada'.replace('pata',o.especie?'pata':'pierna'))));
  const H=(o.especie?o.hoyos||[]:o.her||[]),b=H.filter(w=>w.k==='hueco'||w.k==='bala').length,g=H.filter(w=>w.k==='boquete').length,s=H.filter(w=>w.k==='perdigones').length;if(b)L.push('con '+(b>1?b+' balazos':'un balazo'));if(g)L.push('con un boquete de escopeta');if(s)L.push('lleno de perdigones');
  if(inmovil(o)||tirado(o))L.push('no se puede levantar');else if(o.especie&&!o.muerto&&movilidad(o)<1)L.push('rengueando');return L.join(', ')}
 
@@ -1980,7 +2028,7 @@ function tirar(a){const f0=a.fa,p=a.tg.p,now=performance.now();R.flashT=now;R.ti
  const muerto=yaNoVive(p),x=a.punto[0],y=pisoDe(p)[1],lod=p.especie?LIM(p.cm[0]/110,.35,1.3):1;
  golpeV.set(llave(p),{t:reloj(),dx:Math.cos(ang)<0?-1:1,k:1});R.tipoG='exacto';R.angG=ang;R.tG=reloj();
  sangrar(x,y,{n:Math.round((f.deja==='hueco'?18:f.deja==='boquete'?52:26)*lod),fz:f.deja==='boquete'?1.7:1.3,ang,alto:Math.max(4,y-a.punto[1]),ab:f.deja==='perdigones'?.8:.35});charco(x,y,5*lod,(f.deja==='boquete'?30:18)*lod);
- const r=herirParte(p,q,f,ang,40,1);a.res=r;if(f.deja==='boquete'&&q==='torso')tripas(p,2,ang);if(d<2)S.salp=Math.min(12,(S.salp||0)+(f0.larga?3:1));
+ const de=a.parteT||a.corta?q:TIPO_P(q)==='m'&&f.corta?detalle(p,q):q,r=herirParte(p,de,f,ang,40,1,a.corta&&f.corta);a.res=r;if(f.deja==='boquete'&&q==='torso')tripas(p,2,ang);if(d<2)S.salp=Math.min(12,(S.salp||0)+(f0.larga?3:1));
  if(r.dice)log('a','Daniel le dispara '+(p.especie?alA(p):'a '+p.nombre)+' con '+a.tool.n+': '+r.dice.dice+'.');
  if(muerto)return;
  if(p.especie){if(a.res.n>=30&&p.car!=='agresivo')hito('Le disparé '+alA(p),4,-10,p.nombre);a.huye=atacarAnimal(p,r.n)}
@@ -2001,11 +2049,19 @@ function finTiro(a){const p=a.tg.p;R.receta=null;R.act=null;if(p.especie)p.esper
 
 /* ---------- lo que el creador dice que le pasó a alguien ("le pegan un tiro en la pierna a Daniel") ---------- */
 function heridaDirector(h){const n=da(h.a||'daniel'),o=/^dan/.test(n)?S:(findTarget(h.a)||{}).p;if(!o||o===S&&S.dead)return null;const con=da(h.con||'');
- if(/^(cur|san|nada|recuper)/.test(con)){o.falta=o.roto=null;o.her=[];o.hoyos=[];o.tajos=0;o.sangra=0;if(o.mk)for(const k of ['sangre','herido','quemadura'])delete o.mk[k];if(o===S)curar(100);else if(o.especie)o.vida=o.vidaMax;else o.salud=100;return quien(o)+' está entero y curado'}
+ if(/^(cur|san|nada|recuper)/.test(con)){if(o.volaba){o.medio='aire';delete o.volaba}o.falta=o.roto=null;o.her=[];o.hoyos=[];o.tajos=0;o.sangra=0;if(o.mk)for(const k of ['sangre','herido','quemadura'])delete o.mk[k];if(o===S)curar(100);else if(o.especie)o.vida=o.vidaMax;else o.salud=100;return quien(o)+' está entero y curado'}
+ const saca=h.corta||/^(arranc|cort|amput|perd|pierd|desprend|caer|se le)/.test(con);if(saca){const p=parteEn(o,parteDicha(h.parte||''));if(!p||p==='torso')return Cap(quien(o))+' no tiene eso para perder';return heridaPierde(o,p)}
  const c=claseCosa({n:con}),f=c==='cosa'?ficha('arma de golpe'):ficha(c),p=parteEn(o,parteDicha(h.parte||''))||'torso',ang=Math.random()*6.28,[x,y]=pisoDe(o);R.tipoG='exacto';R.tG=reloj();R.angG=ang;
  golpeV.set(llave(o),{t:reloj(),dx:1,k:1});if(f.deja!=='golpe')sangrar(x,y,{n:f.larga?45:20,fz:1.4,ang,alto:o.especie?20:p==='cabeza'?74:40});const r=herirParte(o,p,f,ang,40,1),de=f.dano?'Lo mataron de un tiro':'Lo mataron de un golpe';
  if(o===S){ponerMarca('yo','herido');danar(r.n,de,0,1);R.hitShake=performance.now()+200}else if(o.especie)atacarAnimal(o,r.n);else danarPersona(o,r.n,f.dano?'de un tiro':'por las heridas');
  return Cap(quien(o))+': '+(r.dice?r.dice.dice.replace(/^le /,'le '):'recibe el golpe')}
+
+// se le sale una parte, sí o sí
+function heridaPierde(o,p){const ang=Math.random()*6.28,q=articulo(p),v=pierdeDe(p)[1];R.tipoG='exacto';R.tG=reloj();R.angG=ang;golpeV.set(llave(o),{t:reloj(),dx:1,k:1});perderParte(o,p,ang);R.hitShake=performance.now()+220;
+ if(p==='cabeza'){if(o===S)danar(999,'Lo mató quedarse sin cabeza',0,1);else if(o.especie)matarAnimal(o,'sin cabeza');else danarPersona(o,999,'sin cabeza')}
+ else if(o===S){ponerMarca('yo','herido');danar(v,'Se desangró',4,1);S.salp=Math.min(12,(S.salp||0)+3);if(!S.dead)bubble(azar(['¡AAAAH! ¡Mi '+clasePt(p)+'!','¡La puta madre! ¡AAAH!','¡No, no, no! ¡Ayuda!']),false)}
+ else if(o.especie)atacarAnimal(o,v);else{danarPersona(o,v,'por las heridas');if((o.mk||{}).muerto==null){o.huir=1;o.next=0}}
+ log('a',Cap(quien(o))+' pierde '+q+'.');return Cap(quien(o))+' perdió '+q}
 
 /* ---------- dibujar la puntería ---------- */
 function dibujarPunteria(t){const a=R.receta,now=performance.now();
@@ -2064,6 +2120,7 @@ const estaMuerto=p=>p.especie?!!p.muerto:(p.mk||{}).muerto!=null;
 const cuerpoDe=p=>p.especie?delA(p):'de '+p.nombre;
 // cada dos tajos sale una parte; al final lo abre
 function tajoCuerpo(rc,last){const p=rc.tg.p,tipo=tipoArma(rc.tool),ang=anguloDe(R,p)+(Math.random()-.5);carne(p,tipo==='golpe'||tipo==='puño'?'filo':tipo,ang,last?1.1:.6);S.salp=Math.min(12,(S.salp||0)+.7);R.hitShake=performance.now()+50;
+ if(rc.sola){if(last){const k=parteEn(p,rc.parteT);if(k){cortarParte(p,k,ang);log('a','Le corta '+articulo(k)+' al cuerpo.')}else log('s','El cuerpo ya no tiene eso.')}return}
  if(last){tripas(p,3,ang);p.destro=1;return}
  if(rc.n%2===0){const k=quedan(p)[0];if(k){cortarParte(p,k,ang);log('a','Le corta '+PARTE_N[k]+'.')}}}
 function finDescuartizar(p){log('a','Daniel descuartizó el cuerpo '+cuerpoDe(p)+'.');hito('Descuarticé el cuerpo '+cuerpoDe(p),p.especie?4:5,p.especie?-3:-20,p.nombre);S.heard.push('Acabás de descuartizar el cuerpo '+cuerpoDe(p)+'. Hay pedazos y sangre por todos lados.');R.pending=true}
@@ -2283,22 +2340,25 @@ function dibujarSalpicado(n,X,Y){const q=rndF(77);for(let k=0;k<Math.min(16,n*2)
 
 /* ---------- pedazos ---------- */
 const PARTES=['brazoD','brazoI','cabeza','piernaD','piernaI'];
-const PARTE_N={brazoD:'un brazo',brazoI:'el otro brazo',cabeza:'la cabeza',piernaD:'una pierna',piernaI:'la otra pierna',pata:'una pata',pata2:'otra pata',pata3:'la tercera pata',pata4:'la última pata',cola:'la cola'};
+const PARTE_N={brazoD:'un brazo',brazoI:'el otro brazo',cabeza:'la cabeza',piernaD:'una pierna',piernaI:'la otra pierna',pata:'una pata',pata2:'otra pata',pata3:'la tercera pata',pata4:'la última pata',cola:'la cola',antebrazoD:'un antebrazo',antebrazoI:'el otro antebrazo',manoD:'una mano',manoI:'la otra mano',pantorrillaD:'media pierna',pantorrillaI:'la otra media pierna',pieD:'un pie',pieI:'el otro pie',orejaD:'una oreja',orejaI:'la otra oreja',garra:'una garra',garra2:'otra garra',garra3:'la tercera garra',garra4:'la última garra',oreja:'una oreja',oreja2:'la otra oreja',cuerno:'los cuernos',trompa:'la trompa',ala:'un ala',ala2:'la otra ala'};
 const aspecto=o=>o===S?LOOK.daniel:LOOK.mujer;
 const pisoDe=o=>o===S?[R.x*T+30,R.y*T+OY+46]:[o.x*T+30,o.y*T+OY+46];
-function tirarTrozo(k,o,c,ang,L){const [x,y]=pisoDe(o),d=26+Math.random()*46;ang=ang==null?Math.random()*6.28:ang+(Math.random()-.5)*1.4;
- let X=Math.max(8,Math.min(VW-8,x+Math.cos(ang)*d)),Y=Math.max(PARED+8,Math.min(VH-6,y+Math.sin(ang)*d*.7));if(blocked(Math.floor(X/T),Math.floor((Y-OY)/T))){X=x+Math.random()*20-10;Y=y+Math.random()*8}
+// un mueble de adelante lo taparía
+const tapaMueble=(x,y)=>OBJ.some(o=>{const c=cajaDe(o);return c.b>PARED+20&&x>c.X-24&&x<c.X+c.W+24&&y>c.Y-6&&y<c.b+6});
+function tirarTrozo(k,o,c,ang,L){const [x,y]=pisoDe(o),suelto=!/^(carne|hueso|tripa)$/.test(k),d=(suelto?62:26)+Math.random()*(suelto?36:46);ang=ang==null?Math.random()*6.28:ang+(Math.random()-.5)*1.4;
+ // una parte entera cae donde se vea: lejos de los pies y en un lugar libre
+ let X,Y,malo=true;for(let j=0;j<(suelto?10:1)&&malo;j++){const a=ang+(j%2?-1:1)*Math.ceil(j/2)*.6;X=Math.max(8,Math.min(VW-8,x+Math.cos(a)*d));Y=Math.max(PARED+8,Math.min(VH-6,y+Math.sin(a)*d*.7));malo=blocked(Math.floor(X/T),Math.floor((Y-OY)/T))||suelto&&(Math.hypot(X-x,Y-y)<36||tapaMueble(X,Y))}
+ if(malo){X=x+Math.random()*20-10;Y=y+Math.random()*8}
  const p={k,x:Math.round(X),y:Math.round(Y),g:Math.floor(Math.random()*8),c,m:S.min};if(L)p.L=L;S.trozos.push(p);if(S.trozos.length>TROZOS_MAX)S.trozos.shift();vueloV.set(p,{t:reloj(),x,y,s:Math.random()<.5?1:-1});charco(p.x,p.y+1,k==='carne'||k==='hueso'?3:7,12);return p}
 function tripas(o,n=3,ang){for(let k=0;k<n;k++)tirarTrozo(k===0?'tripa':Math.random()<.3?'hueso':'carne',o,null,ang)}
 // le corta una parte. Devuelve cuál, o null si ya no queda nada
 function cortarParte(o,cual,ang){o.falta=o.falta||{};const [x,y]=pisoDe(o);
- if(o.especie){const q=cual||partesDe(o).find(p=>!o.falta[p]);if(!q||o.falta[q])return null;o.falta[q]=1;{const z=tirarTrozo(q,o,o.col.slice(0,2),ang,Math.max(5,Math.round(medidaA(o)*(q==='cabeza'?.5:q==='cola'?.6:.55)*(o.cuerpo==='cuadrupedo'?1:.4))));z.e=o.especie}sangrar(x,y,{n:16,fz:1.1,ang,alto:Math.min(40,o.cm[1]/3)});return q}
- const q=cual||PARTES.find(p=>!o.falta[p]);if(!q||o.falta[q])return null;o.falta[q]=1;const L=aspecto(o);
- tirarTrozo(q==='cabeza'?'cabeza_h':/^brazo/.test(q)?'brazo':'pierna',o,q==='cabeza'?[L.piel,L.pelo]:/^brazo/.test(q)?[L.ropa,L.piel]:[L.pollera?L.piel:L.pan,L.zap],ang);sangrar(x,y,{n:26,fz:1.3,ang,alto:q==='cabeza'?75:45,ab:1});return q}
+ if(o.especie){const q=cual||partesDe(o).find(p=>!o.falta[p]);if(!q||!tiene(o,q))return null;o.falta[q]=1;{const z=tirarTrozo(q,o,o.col.slice(0,2),ang,Math.max(5,Math.round(medidaA(o)*(q==='cabeza'?.5:q==='cola'||/^(trompa|ala)/.test(q)?.6:/^(garra|oreja|cuerno)/.test(q)?.28:.55)*(o.cuerpo==='cuadrupedo'?1:.4))));z.e=o.especie}sangrar(x,y,{n:16,fz:1.1,ang,alto:Math.min(40,o.cm[1]/3)});return q}
+ const q=cual||PARTES.find(p=>!o.falta[p]);if(!q||!tiene(o,q))return null;const L=aspecto(o),k=clasePt(q),l=q.slice(-1),br=/brazo|mano/.test(k),n=k==='cabeza'||k==='oreja'?0:quedaDe(o.falta,br?'brazo':'pierna',l)-TRAMO[br?'brazo':'pierna'].indexOf(k);o.falta[q]=1;
+ {const z=tirarTrozo(k==='cabeza'?'cabeza_h':k==='oreja'?'oreja_h':k,o,k==='cabeza'?[L.piel,L.pelo]:k==='oreja'?[L.piel]:br?[L.ropa,L.piel]:[L.pollera?L.piel:L.pan,L.zap],ang);if(n)z.n=n}sangrar(x,y,{n:k==='oreja'?8:26,fz:1.3,ang,alto:raizDe(q)==='cabeza'?75:/^(pierna|pantorrilla|pie)/.test(q)?22:45,ab:1});return q}
 function dibujarTrozo(p,t){let x=p.x,y=p.y,z=0,g=p.g*Math.PI/4;const v=vueloV.get(p);if(v){const u=(reloj()-v.t)/420;if(u>=1||u<0)vueloV.delete(p);else{x=v.x+(p.x-v.x)*u;y=v.y+(p.y-v.y)*u;z=Math.sin(Math.PI*u)*34+(1-u)*34;g+=(1-u)*9*v.s}}
  const [r1,r2,r3]=sgTono(p.m),c=p.c||[];cx.save();cx.translate(Math.round(x),Math.round(y-z));if(z<3){P('rgba(0,0,0,.2)',-8,2,16,3)}cx.rotate(p.k==='tripa'||p.k==='carne'?0:g);
- if(p.k==='brazo'){P(c[0],-12,-4,15,7);P(shade(c[0],-14),-12,1,15,2);P(c[1],3,-3,8,5);P(c[1],10,-4,5,6);P(r2,-15,-4,4,7);P('#efe6d2',-16,-1,3,2);P(r3,-13,3,3,2)}
- else if(p.k==='pierna'){P(c[0],-14,-5,24,9);P(shade(c[0],-14),-14,2,24,2);P(c[1],9,-8,6,13);P(r2,-18,-5,5,9);P('#efe6d2',-20,-2,4,3)}
+ if(TRAMO.brazo.includes(p.k)||TRAMO.pierna.includes(p.k)||p.k==='oreja_h'){const s=piezaHoja(p.k,c,p.n||(p.k==='brazo'||p.k==='pierna'?3:/ante|pant/.test(p.k)?2:1));cx.drawImage(s.cv,-s.gx,-s.gy)}
  else if(p.k==='cabeza_h'){P(c[0],-10,-9,21,18);P(c[1],-12,-11,24,7);P(c[1],-12,-6,4,11);for(const a of [-5,4]){P('#fff',a,-2,4,4);P('#1b1b1b',a+1,-1,2,2)}P('#5a1a18',-2,5,6,2);P(r2,-8,9,16,4);P(r3,-5,12,3,4);P(r1,3,12,2,6);P('#efe6d2',-1,10,4,3)}
  else if(p.k==='tripa'){for(let k=0;k<7;k++){const a=k*6-18,b=Math.round(Math.sin(k*1.7)*4);P(r3,a-1,b-3,9,7);P('#c86a6a',a,b-2,7,5);P('#e39a94',a+1,b-2,4,1)}P(r1,-14,3,26,2)}
  else if(p.k==='carne'){P(r3,-5,-4,10,8);P(r1,-4,-3,8,6);P(r2,-3,-2,4,2);P('#e8b8a0',1,1,2,2)}
@@ -2320,7 +2380,7 @@ function carne(o,tipo,ang,k=1,exacto){const [n,fz,h]=ARMA_SG[tipo]||ARMA_SG.golp
 function golpeCarne(a,last){const p=a.tg.p,t0=tipoArma(a.tool),tipo=a.nombre==='quemar'?'fuego':['bala','escopeta'].includes(t0)?'golpe':t0,ang=anguloDe(R,p),muerto=p.especie?!!p.muerto:(p.mk||{}).muerto!=null;
  carne(p,tipo,ang,last?1.3:.7,!!a.parte&&!muerto);
  // cada golpe lastima la parte donde pega; el último, a fondo, puede arrancarla o quebrarla
- if(a.parte&&!muerto){const c=claseCosa(a.tool),f=a.tool&&es(a.tool,'arma')?(es(a.tool,'arma de fuego')?ficha('arma de golpe'):ficha(c)):ficha('arma'),base=(DANO_A[a.nombre]||12)/(p.especie&&a.g.n>1?a.g.n:1);if(last){R.parteG=a.parte;a.res=herirParte(p,a.parte,f,ang,base,1);if(a.res.dice)log('a',Cap(a.nombre==='golpear'?'el golpe':'el tajo')+' '+(p.especie?alA(p):'a '+p.nombre)+' '+a.res.dice.dice+'.')}else dejarHerida(p,a.parte,f.deja)}R.hitShake=performance.now()+(last?130:70);
+ if(a.parte&&!muerto){const c=claseCosa(a.tool),f=a.tool&&es(a.tool,'arma')?(es(a.tool,'arma de fuego')?ficha('arma de golpe'):ficha(c)):ficha('arma'),base=(DANO_A[a.nombre]||12)/(p.especie&&a.g.n>1?a.g.n:1);if(last){R.parteG=a.parte;a.res=herirParte(p,!a.parteT&&TIPO_P(a.parte)==='m'&&f.corta?detalle(p,a.parte):a.parte,f,ang,base,1,a.corta);if(a.res.dice)log('a',Cap(a.nombre==='golpear'?'el golpe':'el tajo')+' '+(p.especie?alA(p):'a '+p.nombre)+' '+a.res.dice.dice+'.')}else dejarHerida(p,a.parte,f.deja)}R.hitShake=performance.now()+(last?130:70);
  if(!['bala','fuego','puño'].includes(tipo))S.salp=Math.min(12,(S.salp||0)+(tipo==='sierra'?2:tipo==='filo'?1:.5));
  if(last&&muerto&&!['puño','fuego'].includes(tipo))destrozar(p,ang)}
 function destrozar(o,ang){const q=cortarParte(o,null,ang);tripas(o,q?1:3,ang);if(!q)o.destro=1;log('a',q?'Le arranca '+PARTE_N[q]+' al cuerpo.':'El cuerpo quedó destrozado.')}
@@ -2332,8 +2392,8 @@ if(/fuego|quem|agua|hambre|viej|agotam|enferm/i.test(causa||''))return;const [x,
  sangrar(x,y,{n:Math.round(30*lod),fz:1.1,alto:o.especie?12:30});const c=charco(x-10*lod,y-6,34*lod,46*lod);if(c)c.R=Math.max(c.R,34*lod);
  if(t==='puño'||t==='exacto')return;
  // con filo se abre justo donde le pegó
- if(t==='filo'||t==='sierra'){if(pG&&pG!=='torso'&&tiene(o,pG))cortarParte(o,pG,ang);tripas(o,t==='filo'?2:3,ang)}
- else if(t==='garra'){cortarParte(o,o.especie?'pata':azar(['brazoD','brazoI','piernaD']),ang);tripas(o,3)}
+ if(t==='filo'||t==='sierra'){if(pG&&pG!=='torso'&&tiene(o,pG))cortarParte(o,detalle(o,pG),ang);tripas(o,t==='filo'?2:3,ang)}
+ else if(t==='garra'){cortarParte(o,detalle(o,o.especie?'pata':azar(['brazoD','brazoI','piernaD'])),ang);tripas(o,3)}
  else if(t==='golpe'||t==='bala')tripas(o,1,ang)}
 
 /* ---------- cuadro a cuadro ---------- */
@@ -2408,7 +2468,7 @@ Podés combinar:
 - cambios_objetos: [{"objeto":"id o nombre","estado":"${ESTADOS.join('|')}","junto_a":"solo movido"}]. SOLO para lo que cambia por su cuenta (algo amanece movido, se cae solo). Si el creador dice que lo haga Daniel o "que Dani lo mueva", NO uses "movido": mandale una "voz" y Daniel lo hace con su propia acción.
 - persona: una persona entra al cuarto (por ahora, una mujer genérica). [{"nombre":"La mujer","lugar":"puerta|cama|sillon|piso"}]. Su nombre se usa como blanco de una "accion".
 - animal: aparece un animal, real o inventado (perro, oso, delfín, dragón…). [{"especie":"perro","nombre":"solo si tiene nombre propio","caracter":"docil|neutro|agresivo, o vacío para que lo decida la suerte","lugar":"puerta|piso|cama|sillon|id mueble","color":"#rrggbb opcional"}]. Si no es un animal común sumá "cuerpo" (cuadrupedo|ave|serpiente|pez|chato|insecto), "cm":[largo,alto], "medio" (tierra|aire|agua), "come" (carne|plantas|todo), "fuerza" 1-5 y "diseño": {"base":"animal común al que más se parece","alas":"plumas|piel","cuernos":"toro|cabra|ciervo|uni","patron":"tigre|manchas|motas|cebra","cola":"larga|peluda|leon|corta","melena":1,"cuello":1.4,"colores":["#rrggbb","#rrggbb"]}, solo lo que tenga. NUNCA lo crees en "objetos": el motor lo hace vivir solo (camina, come, duerme, huye o ataca). Para que se vaya, poné su nombre en "borrar". Para que Daniel lo toque: "accion" con gesto acariciar, alimentar (arma = la comida), echar o golpear, y blanco = su nombre.
-- herida: lastiman a alguien SIN que lo haga Daniel, o lo curan del todo. [{"a":"Daniel","con":"escopeta|cuchillo|curar","parte":"pierna"}]. El daño lo hace el motor: sin efecto ni muerte.
+- herida: lastiman a alguien SIN que lo haga Daniel, o lo curan del todo. [{"a":"Daniel","con":"escopeta|arrancar|curar","parte":"pierna"}]. El daño lo hace el motor: sin efecto ni muerte.
 - heladera: cuántas porciones de comida quedan (0 a 12), solo si el creador la llena o la vacía. delivery: "no" si lo corta, "si" si vuelve.
 - hacer: Daniel HACE una ACTIVIDAD de las de la lista (dormir, comer, tomar_mate, ver_tele, ducharse, ir_al_bano, lavarse, mirar_ventana, navegar_internet, descansar, pensar, usar_celular…). [{"actividad":"dormir","objeto":"sillon","duracion":60,"accion_libre":""}]. Usalo SIEMPRE que el creador pida moverse/ir a un lugar/hacer algo que no sea un gesto físico (ej: "andá al sofá y dormite", "ponete a cocinar", "mirá la tele"). No lo resumas como "evento": Daniel no se movería. Para tomar o dejar un objeto sumá "agarrar" o "soltar" con su nombre (ej: "que agarre la guitarra y toque" → {"actividad":"accion_libre","accion_libre":"tocar la guitarra","agarrar":"guitarra"}).
 - accion: Daniel HACE algo físico sobre una cosa o alguien (puede ser un mueble, un objeto o una persona por su nombre). Gestos: acariciar, alimentar, echar (a un animal), matar (pelea con un animal hasta el final), descuartizar (corta un cuerpo parte por parte), sacar (arrastra un cuerpo afuera), partir (algo en dos), lanzar (arma = lo que tira, blanco = contra qué), abrir (cofre, caja…), apuñalar, cortar, golpear, romper, disparar, quemar, verter, beber, drogar, abrazar, besar, comer, fumar, coger. [{"gesto":"","arma":"nombre de lo que usa","blanco":"nombre o id"}]. El motor busca el arma, se acerca y hace el gesto. Usalo cuando el creador pide que Daniel actúe (ej: "que clave el cuchillo en la cama"). "parte": dónde pega, con sus palabras ("pata de atrás"). Si el arma no está en el inventario ni en el cuarto, CREALA en "objetos" en la misma respuesta (ej: {"nombre":"cuchillo de cocina","lugar":"inventario"}), porque sin arma no arranca.
@@ -2436,7 +2496,8 @@ function guardDirector(text,o){
   if(k&&!an.length&&!vivosA().some(a=>a.especie===k)&&especieDe(da(text).slice(m.index+m[0].length-m[1].length),1)&&!lista(o.objetos).some(c=>da(c.nombre).includes(m[1])))an.push({especie:k,lugar:(/\b(cama|sillon|mesa|escritorio|puerta|heladera)\b/.exec(da(text))||[])[1]||'piso'});
   for(const q of an){if(!q.especie&&q.nombre)q.especie=q.nombre;if(!q.caracter&&car)q.caracter=car}o.animal=an}
  // descuartizar, sacar un cuerpo, pelear o partir en dos: lo hace Daniel de verdad, no se cuenta como evento
- {const L=S.dead?null:ordenCuerpo(text);if(L){const ya=lista(o.accion).filter(a=>a.gesto),x=ya.find(a=>gestoDe(a.gesto)===L.gesto||DANO_A[gestoDe(a.gesto)]||MATAR.test(da(a.gesto)));if(x&&!L.arma&&x.arma)L.arma=x.arma;o.accion=[L];o.evento='';o.hacer=null;o.borrar=lista(o.borrar).filter(n=>!buscarAnimal(n));o.muerte='';if(!o.voz||/descuart|mat|pele|sac/.test(da(o.voz)))o.voz=''}
+ const pierde=perderDirector(text,o);
+ {const L=S.dead||pierde?null:ordenCuerpo(text);if(L){const ya=lista(o.accion).filter(a=>a.gesto),x=ya.find(a=>gestoDe(a.gesto)===L.gesto||DANO_A[gestoDe(a.gesto)]||MATAR.test(da(a.gesto)));if(x&&!L.arma&&x.arma)L.arma=x.arma;o.accion=[L];o.evento='';o.hacer=null;o.borrar=lista(o.borrar).filter(n=>!buscarAnimal(n));o.muerte='';if(!o.voz||/descuart|mat|pele|sac/.test(da(o.voz)))o.voz=''}
   if(quierePartir(text))for(const a of lista(o.accion))if(a.gesto&&['romper','cortar','golpear'].includes(gestoDe(a.gesto)))a.gesto='partir'}
  // "avienta la botella contra la tele": lo hace Daniel paso a paso, aunque la IA haya mandado otra cosa
  const L=S.dead?null:lanzarDe(text,o);
@@ -2682,20 +2743,20 @@ function cuadru(a,F,u,pose,f,nf){const [c1,c2,c3]=a.col,m=a.mod||{},len=F.len*(m
  const paso=k=>{const q=ph+k;return pasoV?[Math.cos(q)*(pose==='corre'?.34:.17)*u*(m.patas?1.1:1),Math.max(0,Math.sin(q))*(pose==='corre'?.24:.11)*u]:[0,0]};
  function trasera(k,l,cual,ox){const o={l,g:l<0?4:3,m:3},hx=xh+ox,hy=.66*u*an+dy(hx);
   if(fa[cual]){h.elip(hx,hy,F.ci*.34*u,F.ci*.36*u,c1,{l,g:1});mun(hx,hy-F.ci*.32*u,pt*1.05);return}
-  if(pose==='echado'){h.elip(hx+.03*u,.2*u,.23*u,.19*u,c1,o);h.cap(hx+.12*u,.07*u,pt*.75,hx+.3*u,.05*u,pt*.7,paC,o);return}
-  if(pose==='muerto'){const p=[hx-.12*u-ox,l<0?.16*u:.03*u];h.cap(hx,hy-.1*u,pt*1.7,hx+.1*u,.16*u,pt*1.1,c1,o);h.cap(hx+.1*u,.16*u,pt*1.05,p[0]-.14*u,p[1]+.05*u,pt*.72,paC,o);pie(p[0]-.2*u,p[1],l,o.g);return}
+  if(pose==='echado'){h.elip(hx+.03*u,.2*u,.23*u,.19*u,c1,o);if(gar(cual))mun(hx+.2*u,.07*u,pt*.9);else h.cap(hx+.12*u,.07*u,pt*.75,hx+.3*u,.05*u,pt*.7,paC,o);return}
+  if(pose==='muerto'){const p=[hx-.12*u-ox,l<0?.16*u:.03*u];h.cap(hx,hy-.1*u,pt*1.7,hx+.1*u,.16*u,pt*1.1,c1,o);h.cap(hx+.1*u,.16*u,pt*1.05,p[0]-.14*u,p[1]+.05*u,pt*.72,paC,o);if(gar(cual))mun(p[0]-.16*u,p[1]+.05*u,pt*.8);else pie(p[0]-.2*u,p[1],l,o.g);return}
   const [px0,al]=paso(k),X=hx-.04*u+px0+(pose==='ataca'?-.1*u:0),co=[X-.08*u-al*.35,.27*u*an+al*.95],ro=[(hx+co[0])/2+.12*u,(hy+co[1])/2+.03*u];
-  if(F.pie==='e'){h.cap(hx,hy,pt*1.35,(hx+X)/2+.04*u,.36*u+al*.6,pt*1.05,c1,o);h.cap((hx+X)/2+.04*u,.36*u+al*.6,pt*1.05,X,al+pt*.6,pt*.92,paC,o)}
-  else{h.elip(hx+.01*u,hy-.02*u,Math.min(.24,F.ci*.5)*u*(F.ancas?1.35:1),F.ci*.52*u*(F.ancas?1.1:1),c1,{l,g:l<0?4:1,a:.15,m:3});h.cap(hx+.03*u,hy-F.ci*.2*u,pt*1.6,...ro,pt*1.15,c1,o);h.cap(...ro,pt*1.12,...co,pt*.72,paC,o);h.cap(...co,pt*.74,X,al+pt*.7,pt*.62,F.botas||paC,o)}
+  if(F.pie==='e'){h.cap(hx,hy,pt*1.35,(hx+X)/2+.04*u,.36*u+al*.6,pt*1.05,c1,o);h.cap((hx+X)/2+.04*u,.36*u+al*.6,pt*1.05,X,al+(gar(cual)?.2*u:pt*.6),pt*.92,paC,o);if(gar(cual)){mun(X,al+.19*u,pt*.95);return}}
+  else{h.elip(hx+.01*u,hy-.02*u,Math.min(.24,F.ci*.5)*u*(F.ancas?1.35:1),F.ci*.52*u*(F.ancas?1.1:1),c1,{l,g:l<0?4:1,a:.15,m:3});h.cap(hx+.03*u,hy-F.ci*.2*u,pt*1.6,...ro,pt*1.15,c1,o);h.cap(...ro,pt*1.12,...co,pt*.72,paC,o);if(gar(cual)){mun(co[0],co[1]-pt*.2,pt*.85);return}h.cap(...co,pt*.74,X,al+pt*.7,pt*.62,F.botas||paC,o)}
   pie(X,al,l,o.g)}
  function delantera(k,l,cual,ox){const o={l,g:l<0?4:3,m:3},sx=xs+ox,sy=.6*u+dy(sx);
   if(fa[cual]){mun(sx,(1-F.pe)*u+dy(sx)+pt*.6,pt*1.05);return}
-  if(pose==='echado'){h.cap(sx-.02*u,.14*u,pt*1.2,sx+.1*u,.07*u,pt*.85,paC,o);h.cap(sx+.1*u,.07*u,pt*.85,sx+.3*u,.05*u,pt*.72,paC,o);pie(sx+.32*u,0,l,o.g);return}
-  if(pose==='muerto'){const p=[sx+.32*u,l<0?.17*u:.03*u];h.cap(sx,sy-.08*u,pt*1.3,sx+.13*u,.17*u,pt*.95,c1,o);h.cap(sx+.13*u,.17*u,pt*.92,p[0],p[1]+.05*u,pt*.7,paC,o);pie(p[0]+.04*u,p[1],l,o.g);return}
-  if(pose==='ataca'&&f&&F.pie!=='e'){const z=l<0?.1*u:0,g1=[sx+.2*u,sy+.02*u+z],g2=[sx+.42*u,sy+.16*u+z];h.cap(sx,sy-.04*u,pt*1.45,...g1,pt*1.05,c1,o);h.cap(...g1,pt*1.05,...g2,pt*.85,paC,o);h.elip(g2[0]+pt*.4,g2[1],pt*1.1,pt*.85,paC,o);if(F.pie!=='p')for(const q of [-.6,0,.6])h.cap(g2[0]+pt*1.2,g2[1]+q*pt,.6,g2[0]+pt*2,g2[1]+q*pt-pt*.4,.5,HUESO,{plano:4,g:9});return}
+  if(pose==='echado'){h.cap(sx-.02*u,.14*u,pt*1.2,sx+.1*u,.07*u,pt*.85,paC,o);h.cap(sx+.1*u,.07*u,pt*.85,sx+.3*u,.05*u,pt*.72,paC,o);if(gar(cual))mun(sx+.3*u,.06*u,pt*.85);else pie(sx+.32*u,0,l,o.g);return}
+  if(pose==='muerto'){const p=[sx+.32*u,l<0?.17*u:.03*u];h.cap(sx,sy-.08*u,pt*1.3,sx+.13*u,.17*u,pt*.95,c1,o);h.cap(sx+.13*u,.17*u,pt*.92,p[0],p[1]+.05*u,pt*.7,paC,o);if(gar(cual))mun(p[0]+.02*u,p[1]+.05*u,pt*.8);else pie(p[0]+.04*u,p[1],l,o.g);return}
+  if(pose==='ataca'&&f&&F.pie!=='e'){const z=l<0?.1*u:0,g1=[sx+.2*u,sy+.02*u+z],g2=[sx+.42*u,sy+.16*u+z];h.cap(sx,sy-.04*u,pt*1.45,...g1,pt*1.05,c1,o);h.cap(...g1,pt*1.05,...g2,pt*.85,paC,o);if(gar(cual)){mun(...g2,pt*.95);return}h.elip(g2[0]+pt*.4,g2[1],pt*1.1,pt*.85,paC,o);if(F.pie!=='p')for(const q of [-.6,0,.6])h.cap(g2[0]+pt*1.2,g2[1]+q*pt,.6,g2[0]+pt*2,g2[1]+q*pt-pt*.4,.5,HUESO,{plano:4,g:9});return}
   const [px0,al]=paso(k),X=sx+px0+(pose==='ataca'?.08*u:0),mu=[X-(al>0?al*.45:0)+.01*u,.2*u+al*.85],codo=[(sx*1.2+mu[0]*.8)/2-.05*u,(sy+mu[1])/2+.03*u];
-  if(F.pie==='e'){h.cap(sx,sy,pt*1.3,(sx+X)/2,.33*u+al*.5,pt*1.02,c1,o);h.cap((sx+X)/2,.33*u+al*.5,pt*1.02,X,al+pt*.6,pt*.92,paC,o)}
-  else{h.elip(sx-.02*u,sy+.04*u,pt*1.75,F.pe*.42*u,c1,{l,g:l<0?4:1,a:-.12,m:3});h.cap(sx,sy-.06*u,pt*1.4,...codo,pt*1.02,c1,o);h.cap(...codo,pt*1,...mu,pt*.72,paC,o);h.cap(...mu,pt*.74,X,al+pt*.7,pt*.64,F.botas||paC,o)}
+  if(F.pie==='e'){h.cap(sx,sy,pt*1.3,(sx+X)/2,.33*u+al*.5,pt*1.02,c1,o);h.cap((sx+X)/2,.33*u+al*.5,pt*1.02,X,al+(gar(cual)?.2*u:pt*.6),pt*.92,paC,o);if(gar(cual)){mun(X,al+.19*u,pt*.95);return}}
+  else{h.elip(sx-.02*u,sy+.04*u,pt*1.75,F.pe*.42*u,c1,{l,g:l<0?4:1,a:-.12,m:3});h.cap(sx,sy-.06*u,pt*1.4,...codo,pt*1.02,c1,o);h.cap(...codo,pt*1,...mu,pt*.72,paC,o);if(gar(cual)){mun(mu[0],mu[1]-pt*.2,pt*.85);return}h.cap(...mu,pt*.74,X,al+pt*.7,pt*.64,F.botas||paC,o)}
   pie(X,al,l,o.g)}
  // cola
  const co=m.cola&&m.cola!=='x'?m.cola:F.co,cy=.86*u*an+dy(x0),me=Math.sin(ph)*(a.car==='docil'&&pose==='parado'?.09:.05)*u,B=[x0+.05*u,cy],Z=(...p)=>p.map(([x,y,r])=>[x0+x*u,Math.max(r*u*.9+1,(pose==='muerto'?.12*u+(y-.4)*.12*u:pose==='echado'?.1*u+(y-.4)*.2*u:y*u+dy(x0)))+(dur?0:me*Math.min(1,-x*2)),Math.max(.6,r*u)]),colaCap=(P,c,o)=>h.tira(P,c,Object.assign({g:5},o));
@@ -2715,7 +2776,7 @@ function cuadru(a,F,u,pose,f,nf){const [c1,c2,c3]=a.col,m=a.mod||{},len=F.len*(m
   else if(co==='mono')colaCap(Z([.06,.74,.045],[-.26,.66,.042],[-.46,.9,.04],[-.4,1.2,.036],[-.22,1.26,.032],[-.2,1.1,.03]),c1)}
  // orden: lo de atrás primero
  if(m.alas)alas(-1);
- const sep=pasoV||dur?.06*u:.17*u*Math.min(1,len/u);trasera(Math.PI*(pose==='corre'?.25:1),-1,'pata4',sep);delantera(Math.PI*(pose==='corre'?1.25:1.5),-1,'pata3',pasoV||dur?.06*u:-.15*u);cola();
+ const gar=q=>!tieneF(fa,q.replace('pata','garra'));const sep=pasoV||dur?.06*u:.17*u*Math.min(1,len/u);trasera(Math.PI*(pose==='corre'?.25:1),-1,'pata4',sep);delantera(Math.PI*(pose==='corre'?1.25:1.5),-1,'pata3',pasoV||dur?.06*u:-.15*u);cola();
  // cuello y cabeza: a dónde van
  let ang=F.cu[1];if(pose==='come')ang=cuL>.45?-62:-38;else if(pose==='echado')ang=a.hace==='dormir'?-14:ang*.8;else if(pose==='muerto')ang=-16;else if(pose==='ataca')ang=ang*.55-(f?0:8);else if(pose==='corre')ang=ang*.72;else if(pose==='camina')ang+=Math.sin(ph*2)*2.5;else if(f%2)ang+=1.5;
  const ra=ang*Math.PI/180,nb=[x1-.16*u,(1-F.pe*.36)*u+dy(x1)],cb=F.cb*u*(m.cabeza||1),hc=[nb[0]+Math.cos(ra)*(cuL*u+.12*u),Math.max(cb*.8,nb[1]+Math.sin(ra)*(cuL*u+.12*u))],nu=(F.nu||.18)*u,incl=pose==='come'?F.ho[2]-(cuL>.45?22:34):0;if(incl)hc[1]=Math.max(hc[1],(cb*.5+F.ho[0]*u)*Math.abs(Math.sin(incl*Math.PI/180))+F.ho[1]*u*1.2);
@@ -2739,7 +2800,7 @@ function cuadru(a,F,u,pose,f,nf){const [c1,c2,c3]=a.col,m=a.mod||{},len=F.len*(m
   h.poli([[x+ox,y],P1,P2,[x+ox-.82*u,y+ab*.38*u],[x+ox-.62*u,y+ab*.36*u],[x+ox-.52*u,y+ab*.1*u],[x+ox-.34*u,y+ab*.12*u],[x+ox-.24*u,y-.12*u]],c,l<0?2:3,6);for(const q of [P2,[x+ox-.62*u,y+ab*.36*u],[x+ox-.34*u,y+ab*.12*u]])h.cap(...P1,.02*u+.5,...q,.6,c1,{l,g:6});h.cap(x+ox,y,.05*u,...P1,.035*u,c1,{l,g:6})}
  function cabeza(){let inc=F.ho[2];if(pose==='come')inc-=cuL>.45?22:34;else if(pose==='muerto'||(pose==='echado'&&a.hace==='dormir'))inc=-6;else if(pose==='ataca')inc+=10;
   const ri=inc*Math.PI/180,[X,Yc]=hc,ci=Math.cos(ri),si=Math.sin(ri),En=(p,q)=>[X+(p*ci-q*si)*cb,Yc+(p*si+q*ci)*cb],hl=F.ho[0]*u*(m.hocico||1)/cb,hr=F.ho[1]*u,o={g:7},gr=u>=24,dorm=pose==='echado'&&a.hace==='dormir',mu=pose==='muerto',abre=pose==='ataca'?1:0;
-  const oreja=l=>{const s=l<0?.34:0,O1=(p,q)=>{const v=En(p+s,q);return v},c=l<0?shadeHex(c1,-28):c1,t=m.orejas||F.or,in_=shadeHex(c1,-45);
+  const oreja=l=>{if(fa[l<0?'oreja2':'oreja']){if(l>0)mun(...En(-.42,.72),Math.max(1.3,cb*.24));return}const s=l<0?.34:0,O1=(p,q)=>{const v=En(p+s,q);return v},c=l<0?shadeHex(c1,-28):c1,t=m.orejas||F.or,in_=shadeHex(c1,-45);
    if(t==='punta'||t==='grande'||t==='chica'){const z=t==='grande'?1.35:t==='chica'?.72:1;h.poli([O1(-.62,.62),O1(-.4,.7+.95*z),O1(.12,.78)],c,3,8);if(gr&&l>=0)h.poli([O1(-.44,.8),O1(-.36,.7+.6*z),O1(-.08,.82)],t==='grande'||t==='punta'?'#d9988a':in_,2,8)}
    else if(t==='redonda'){const v=O1(-.42,.86);h.elip(...v,cb*.36,cb*.36,F.dib==='panda'?c2:c,{g:8});if(gr&&l>=0)h.elip(v[0]+cb*.04,v[1]-cb*.02,cb*.18,cb*.2,F.dib==='panda'?c2:in_,{g:8,plano:2})}
    else if(t==='caida'){h.cap(...O1(-.38,.62),cb*.24,...O1(-.62,-.28),cb*.3,shadeHex(c1,-34),{g:8,l:l<0?-1:0})}
@@ -2749,7 +2810,7 @@ function cuadru(a,F,u,pose,f,nf){const [c1,c2,c3]=a.col,m=a.mod||{},len=F.len*(m
    else if(t==='raton'){const v=O1(-.5,.95);h.elip(...v,cb*.48,cb*.5,c,{g:8});if(l>=0)h.elip(...v,cb*.28,cb*.3,'#e8b0a8',{g:8,plano:3})}
    else if(t==='mono'){if(l>=0){const v=En(-.72,.05);h.elip(...v,cb*.3,cb*.34,F.cara===2?c2:c,{g:8})}}
    else if(t==='elefante'&&l>=0){const v=En(-.8,-.55);h.elip(...v,cb*.92,cb*1.2,c1,{g:8,l:-1,a:.1});h.elip(v[0]+cb*.06,v[1]+cb*.04,cb*.72,cb*.98,shadeHex(c1,8),{g:8,a:.1})}};
-  const cuerno=l=>{const t=m.cuernos===1?'toro':m.cuernos||F.cue;if(!t)return;const s=l<0?.3:0,C=(p,q)=>En(p+s,q),cc=l<0?'#b8ad92':'#e8dfc6',o={g:9};
+  const cuerno=l=>{if(fa.cuerno){if(l>0)h.elip(...En(-.1,.85),cb*.18,cb*.14,'#8f1519',{g:9,plano:2});return}const t=m.cuernos===1?'toro':m.cuernos||F.cue;if(!t)return;const s=l<0?.3:0,C=(p,q)=>En(p+s,q),cc=l<0?'#b8ad92':'#e8dfc6',o={g:9};
    if(t==='vaca'||t==='toro')h.tira([[...C(-.1,.82),cb*.17],[...C(.12,1.3),cb*.13],[...C(.5,1.62),cb*.05]],cc,o);
    else if(t==='cabra')h.tira([[...C(-.12,.85),cb*.18],[...C(-.35,1.5),cb*.15],[...C(-.95,1.75),cb*.11],[...C(-1.3,1.45),cb*.05]],shadeHex(cc,-40),o);
    else if(t==='ciervo'){const b='#a8855a';h.tira([[...C(-.15,.85),cb*.13],[...C(-.55,1.9),cb*.11],[...C(-.35,2.9),cb*.07]],b,o);for(const [p,q,x,y] of [[-.42,1.55,.25,2.1],[-.55,2.1,-1.15,2.7],[-.45,2.5,.1,3]])h.cap(...C(p,q),cb*.09,...C(x,y),cb*.05,b,o)}
@@ -2775,7 +2836,7 @@ function cuadru(a,F,u,pose,f,nf){const [c1,c2,c3]=a.col,m=a.mod||{},len=F.len*(m
   if(F.colm)h.tira([[...En(pu*.8,-.45),cb*.12],[...En(pu*.95,-.05),cb*.09],[...En(pu*.88,.22),cb*.04]],'#f5efdc',{g:9});
   if(F.barba)h.tira([[...En(pu*.55,-.55),cb*.2],[...En(pu*.5,-1.25),cb*.05]],'#efe8d8',{g:9});
   // trompa: baja en curva, y se levanta al atacar
-  if(F.trompa){const t=pose==='ataca'?[[.6,-.25,.38],[1.25,-.3,.3],[1.75,.15,.24],[1.95,.85,.19],[1.7,1.3,.16]]:mu?[[.6,-.3,.38],[1.2,-.6,.3],[1.9,-.75,.24],[2.6,-.7,.18]]:[[.6,-.2,.38],[.98,-.75,.31],[1.08,-1.5,.26],[1.02,-2.2+Math.sin(ph)*.06,.21],[1.25,-2.65,.17]];h.tira([[...En(1.0-.35,-.55),cb*.13],[...En(1.35,-1.0),cb*.12],[...En(1.75,-.85),cb*.05]],'#f5efdc',{g:9});h.tira(t.map(([p,q,r])=>{const v=[X+p*cb,Math.max(r*cb,Yc+q*cb)];return[...v,r*cb]}),c1,{g:7});for(let k=0;k<5&&gr;k++){const [p,q,r]=t[Math.min(t.length-1,1+Math.floor(k/2))];h.cap(X+(p-r*.8)*cb,Yc+(q-.25*(k%2))*cb,.5,X+(p+r*.7)*cb,Yc+(q-.25*(k%2))*cb,.5,shadeHex(c1,-30),{g:7,plano:2})}}
+  if(F.trompa){const t=pose==='ataca'?[[.6,-.25,.38],[1.25,-.3,.3],[1.75,.15,.24],[1.95,.85,.19],[1.7,1.3,.16]]:mu?[[.6,-.3,.38],[1.2,-.6,.3],[1.9,-.75,.24],[2.6,-.7,.18]]:[[.6,-.2,.38],[.98,-.75,.31],[1.08,-1.5,.26],[1.02,-2.2+Math.sin(ph)*.06,.21],[1.25,-2.65,.17]];h.tira([[...En(1.0-.35,-.55),cb*.13],[...En(1.35,-1.0),cb*.12],[...En(1.75,-.85),cb*.05]],'#f5efdc',{g:9});if(fa.trompa)t.length=2;h.tira(t.map(([p,q,r])=>{const v=[X+p*cb,Math.max(r*cb,Yc+q*cb)];return[...v,r*cb]}),c1,{g:7});if(fa.trompa)mun(X+t[1][0]*cb,Yc+t[1][1]*cb,t[1][2]*cb);else for(let k=0;k<5&&gr;k++){const [p,q,r]=t[Math.min(t.length-1,1+Math.floor(k/2))];h.cap(X+(p-r*.8)*cb,Yc+(q-.25*(k%2))*cb,.5,X+(p+r*.7)*cb,Yc+(q-.25*(k%2))*cb,.5,shadeHex(c1,-30),{g:7,plano:2})}}
   oreja(1);cuerno(1);
   if(F.dib==='panda')h.elip(...En(.3,.12),cb*.26,cb*.34,c2,{g:9,plano:2});
   // ojo
@@ -2812,7 +2873,7 @@ function hoyo(h,x,y,s,k,z=1){const o={g:9,plano:2};if(k==='hueco'){h.elip(x,y,s*
  else if(k==='boquete'){h.elip(x,y,s*3.9*z,s*3.1*z,HERIDO,o);for(const [a,b,w] of [[-3.2,1.6,1.5],[2.9,2,1.3],[3.4,-1.2,1.6],[-2.6,-2.1,1.4],[.4,3,1.2]])h.elip(x+a*s*z,y+b*s*z,w*s*z,w*s*.8*z,HERIDO,o);h.elip(x+s*.2*z,y-s*.2*z,s*2.7*z,s*2*z,'#3a0508',{g:9,plano:2});h.elip(x-s*1.7*z,y-s*1.1*z,s*1.1*z,s*.6*z,'#b8443f',{g:9});h.elip(x+s*1.5*z,y+s*1*z,s*.8*z,s*.5*z,'#b8443f',{g:9});h.cap(x-s*1.2*z,y+s*1.3*z,Math.max(.6,s*.3),x+s*.3*z,y+s*.4*z,Math.max(.5,s*.22),'#c9b894',{g:9,plano:4});for(let j=-1;j<2;j++)h.cap(x+j*s*2*z,y-s*3*z,.7,x+j*s*2*z,y-s*(6+j)*z,.5,HERIDO,o)}
  else if(k==='perdigones'){const q=rndF(Math.round(Math.abs(x*13+y*7))+5);for(let j=0;j<10;j++){const a=x+(q()*2-1)*s*5*z,b=y+(q()*2-1)*s*4*z;h.elip(a,b,Math.max(.8,s*.7),Math.max(.8,s*.65),HERIDO,o);h.pon(a,b,'#1a0505',3,9)}}
  else if(k==='corte'){h.cap(x-s*2.2*z,y+s*1.4*z,Math.max(.7,s*.5),x+s*2.2*z,y-s*1.4*z,Math.max(.6,s*.35),HERIDO,o);h.cap(x,y-s*.4,.6,x,y-s*4*z,.5,HERIDO,o)}}
-function corteRojo(h,x,y,r){h.elip(x,y,r,r*.9,HERIDO,{g:9});h.elip(x,y,r*.45,r*.4,'#efe6d2',{g:9,plano:4})}
+function corteRojo(h,x,y,r){const o={g:9,plano:2};h.elip(x,y,r*1.05,r*.95,'#7a1216',o);h.elip(x-r*.25,y+r*.2,r*.5,r*.36,'#c9524c',{g:9});for(const k of [-.55,.1,.65])h.cap(x+k*r,y-r*.3,Math.max(.6,r*.2),x+k*r*1.1,y-r*(1.1+k*.3),.6,HERIDO,o);h.cap(x+r*.15,y+r*.1,Math.max(.6,r*.16),x+r*.5,y-r*.75,Math.max(.6,r*.13),'#d8c9a8',{g:9,plano:4})}
 function tajosEn(h,a,x,y,rx,ry){const q=rndF(31),n=Math.min(5,a.tajos||0);for(let k=0;k<n;k++){const X=x+(q()-.5)*rx*1.3,Y=y+(q()-.5)*ry*1.2,L=Math.max(1.5,rx*.22);h.cap(X-L*.5,Y+L*.3,.7,X+L*.5,Y-L*.3,.6,HERIDO,{g:9,plano:2})}
  for(const w of a.hoyos||[])if(!(a.falta||{})[w.p])hoyo(h,x+w.x*rx*.5+(w.p==='cabeza'?rx*.7:0),y+w.y*ry*.5,Math.max(1,ry*.16),w.k,.6);
  if(a.destro){h.elip(x,y,rx*.62,ry*.62,HERIDO,{g:9,l:-1});for(let k=0;k<4;k++)h.elip(x+(k-1.5)*rx*.25,y-ry*.12,Math.max(.8,rx*.13),Math.max(.8,ry*.2),k%2?'#d4574f':'#efe6d2',{g:9})}}
@@ -2825,7 +2886,7 @@ function avePinta(a,l,pose,f,nf,vuela){const [c1,c2,c3]=a.col,F=FORMA_V[a.especi
  if(a.especie==='pinguino')return pingu();
  const an=mu?0:vuela?.08:F.recto?1.05:.42,by=pata+(vuela?0:mu?.13:.17)*l*(F.recto&&!mu?1.25:1),bat=F.pi==='bat',rx=.29*l,ry=.165*l*g;
  const pe=pose==='come'?1:0,hx=vuela?.34*l:mu?.33*l:F.recto?.04*l:(.24+pe*.08)*l,hy=vuela?by+.08*l:mu?F.cb*l*.8:by+(F.recto?.27:.2)*l+(F.cuello||.02)*l-pe*(.2*l+(F.cuello||0)*l+pata*.6)+(pose==='camina'?Math.sin(ph*2)*.012*l:0),cb=F.cb*l;
- const ala=n=>{const c=n<0?osc:shadeHex(c1,-14);if(vuela){const k=[1,.35,-.7,.2][f%4],X=.04*l+(n<0?.06*l:0),e=[X-.12*l,by+k*.62*l],t=[X-.46*l,by+k*(k>0?.5:.42)*l+.02*l];
+ const ala=n=>{if(fa[n<0?'ala2':'ala']){corteRojo(h,.02*l,by+.06*l,Math.max(1.4,.05*l));return}const c=n<0?osc:shadeHex(c1,-14);if(vuela){const k=[1,.35,-.7,.2][f%4],X=.04*l+(n<0?.06*l:0),e=[X-.12*l,by+k*.62*l],t=[X-.46*l,by+k*(k>0?.5:.42)*l+.02*l];
    if(bat){h.poli([[X+.1*l,by+.04*l],[X-.02*l,by+k*.55*l+.1*l],[X-.6*l,by+k*.42*l],[X-.4*l,by+k*.12*l],[X-.28*l,by+k*.2*l-.05*l],[X-.14*l,by-.08*l]],c2,n<0?2:3,6);h.cap(X+.1*l,by+.04*l,1,X-.02*l,by+k*.55*l+.1*l,.8,c1,{g:6});return}
    h.poli([[X+.14*l,by+.06*l],[e[0]+.08*l,e[1]+.04*l],t,[X-.42*l,by+k*.24*l],[X-.18*l,by-.02*l]],c,n<0?2:3,6);if(l>24)for(let j=0;j<4;j++)h.cap(e[0]+.02*l-j*.05*l,e[1]*(1-j*.12)+by*j*.12,.6,t[0]+j*.06*l,t[1]-(t[1]-by)*j*.2,.6,shadeHex(c1,-52),{g:6,plano:2})}
   else if(n>0){if(bat){h.poli([[.1*l,by+.1*l],[-.2*l,by+.06*l],[-.16*l,by-.12*l],[.06*l,by-.1*l]],c2,2,6);return}const A=mu?.1:an,x=-.05*l,y=by+.012*l;h.elip(x,y,rx*.86,ry*.68,c,{a:A,g:6});if(l>22)for(let j=0;j<3;j++)h.cap(x-.02*l-j*.05*l,y-(.02+j*.02)*l,.5,x-.24*l*Math.cos(A)-j*.01*l,y-.24*l*Math.sin(A)-(j-1)*.028*l,.5,shadeHex(c1,-55),{g:6,plano:1});if(a.especie==='loro')h.elip(x-.05*l,y-.02*l,rx*.4,ry*.3,'#3b7fd6',{a:A,g:6})}};
@@ -2916,6 +2977,10 @@ function copiarHoja(g,s,c,b,m,z=1){const w=s.cv.width*s.k*z,h=s.cv.height*s.k*z,
 // una pata, cola o cabeza suelta, con el mismo dibujo que el animal
 function trozoHoja(p){const L=p.L||10,k=densidad(L*1.6),l=L/k,c=p.c||['#8a6a4a','#5a4a3a'],key=['tz',p.k,p.e,Math.round(l),c.join()].join('|');let s=hojasA.get(key);if(s)return s;const F=FORMA_A[p.e]||{},n=Math.ceil(l*2+8),h=new Hoja(n,n,n/2,n/2),r=Math.max(1.3,l*.13),b=F.botas||(F.patas===2?c[1]:c[0]);
  if(p.k==='cabeza'){const q=l*.3,z=(F.ho||[.12])[0];h.elip(-q*.2,0,q,q*.9,F.cara===2?c[1]:c[0],{g:7});h.cap(q*.5,-q*.25,q*.5,q*(1+z*3),-q*.4,q*.34,F.pz===2||F.hoc===2?c[1]:c[0],{g:7});if(F.or==='caida')h.cap(-q*.5,q*.5,q*.25,-q*.8,-q*.3,q*.25,shadeHex(c[0],-34));else h.poli([[-q*.8,q*.6],[-q*.5,q*1.6],[0,q*.8]],shadeHex(c[0],-20));h.elip(q*(1.35+z*3),-q*.3,Math.max(.8,q*.16),Math.max(.8,q*.14),'#1c1416',{g:9});ojoX(h,Math.round(q*.35),Math.round(q*.25),l>12);if(F.dib==='tigre'||F.dib==='cebra')h.repinta([7],(x,y)=>x<q*.2&&Math.abs(((y+40)/(q*.45))%1-.5)<.2?'#1a1a1a':0);corteRojo(h,-q*1.15,-q*.25,q*.6)}
+ else if(p.k==='trompa'){h.tira([[-l*.45,0,r*1.5],[-l*.1,l*.12,r*1.2],[l*.25,-l*.05,r*.95],[l*.5,l*.1,r*.7]],c[0]);corteRojo(h,-l*.48,0,r*1.4)}
+ else if(/^oreja/.test(p.k)){h.poli([[-l*.35,-l*.3],[l*.5,0],[-l*.35,l*.3]],c[0],3);corteRojo(h,-l*.35,0,r*1.2)}
+ else if(p.k==='cuerno'){h.tira([[-l*.45,0,r*1.2],[0,l*.15,r],[l*.45,0,r*.3]],'#e8dfc6');corteRojo(h,-l*.45,0,r)}
+ else if(/^ala/.test(p.k)){for(let k=0;k<5;k++)h.cap(-l*.4,0,r*1.2,l*(.5-k*.12),l*(.2-k*.13),r*.6,k%2?shadeHex(c[0],-25):c[0]);corteRojo(h,-l*.42,0,r*1.4)}
  else if(p.k==='cola'){h.tira([[-l*.45,0,r*.9],[-l*.1,l*.1,r*.85],[l*.25,0,r*.75],[l*.5,l*.12,r*.5]],c[0]);if(['tigre','cebra'].includes(F.dib))h.repinta([0],x=>Math.abs(((x+60)/(l*.2))%1-.5)<.2?'#1a1a1a':0);corteRojo(h,-l*.48,0,r*1.1)}
  else{h.cap(-l*.42,0,r*1.7,0,l*.04,r*1.15,c[0]);h.cap(0,l*.04,r*1.15,l*.36,-l*.02,r*.9,b);h.elip(l*.44,-l*.06,r*1.35,r*.95,F.pie==='p'?'#2a1a12':b);if(['tigre','cebra'].includes(F.dib))h.repinta([0],x=>x<l*.3&&Math.abs(((x+60)/(l*.2))%1-.5)<.17?'#1a1a1a':0);corteRojo(h,-l*.5,0,r*1.5)}
  s={cv:h.lienzo(),k,gx:h.gx,gy:h.gy};hojasA.set(key,s);return s}
@@ -2952,6 +3017,108 @@ function dibujarAnimal(a,t){let [c,b]=puntoAnimal(a);const m=a.dir==='l'?-1:1,vu
 // un ícono chico para el panel: el animal mismo
 function iconoAnimal(a,s){const cv=document.createElement('canvas');cv.width=cv.height=s;const g=cv.getContext('2d');g.imageSmoothingEnabled=false;g.fillStyle='#f3e8d2';g.fillRect(0,0,s,s);const h=hojaDe(a,a.muerto?'muerto':'parado',0),[x,y,w,q]=h.caja,z=Math.min((s-6)/w,(s-6)/q);
  g.imageSmoothingEnabled=z<1;copiarHoja(g,h,s/2-(x+w/2)*z,s/2+(y-q/2)*z,1,z);return cv}
+
+// CUERPO TIRADO — Una persona en el piso, la cama o el sillón, armada parte por parte: se dobla en codos y rodillas, y cada parte puede faltar
+/* Se ve desde arriba, a 1 px por cm, con la cabeza a la izquierda. x = 0 es la cintura; y para arriba suma. D va arriba, I abajo. */
+const dirDe=(a,b)=>{const d=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return[(b[0]-a[0])/d,(b[1]-a[1])/d]};
+const medio=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k];
+// donde había algo: carne abierta, jirones y el hueso asomando
+function munonH(h,x,y,r,dx,dy,l=0){const o={g:9,plano:l<0?1:2},px=-dy,py=dx;h.elip(x,y,r*1.02,r*1.02,'#8f1519',o);
+ for(const [k,z] of [[-.75,.8],[-.2,.45],[.35,.95],[.8,.5]])h.cap(x+px*k*r,y+py*k*r,r*.3,x+px*k*r*1.1+dx*z*r,y+py*k*r*1.1+dy*z*r,Math.max(.6,r*.13),k<0?'#a3161b':'#7a1216',o);
+ h.elip(x-dx*r*.1+px*r*.25,y-dy*r*.1+py*r*.25,r*.5,r*.38,'#c9524c',{g:9});h.cap(x-px*r*.15,y-py*r*.15,Math.max(.9,r*.24),x+dx*r*1.15-px*r*.25,y+dy*r*1.15-py*r*.25,Math.max(.8,r*.2),'#e6dcc6',{g:9,plano:4})}
+// un brazo o una pierna, de la raíz a la punta. n = tramos que quedan (ver quedaDe)
+function extremidad(h,cual,[a,b,c],L,n,{l=0,k=1,sub=1}={}){const G={l,g:3},d1=dirDe(a,b),d2=dirDe(b,c);
+ if(cual==='brazo'){const R=[6.2,5.2,4.4,3.7].map(v=>v*k);if(!n){munonH(h,a[0]+d1[0]*2,a[1]+d1[1]*2,R[0]*1.05,...d1,l);return}
+  const corta=n<2?medio(a,b,.86):b,q=medio(b,c,.56);
+  if(n<2){h.cap(...a,R[0],...corta,R[1],L.ropa,G);munonH(h,corta[0]+d1[0]*2.5,corta[1]+d1[1]*2.5,R[1],...d1,l);return}
+  if(n>2){const m=[c[0]+d2[0]*3.6*k,c[1]+d2[1]*3.6*k],s=d2[0]*1-d2[1]*1>0?1:-1;h.cap(...c,3.3*k,m[0]+d2[0]*2.6*k,m[1]+d2[1]*2.6*k,2.5*k,L.piel,G);h.cap(c[0]+d2[0]*k,c[1]+d2[1]*k,1.6*k,c[0]+d2[0]*4*k-d2[1]*s*4*k,c[1]+d2[1]*4*k+d2[0]*s*4*k,1.2*k,L.piel,G)}
+  else munonH(h,c[0]+d2[0]*1.5,c[1]+d2[1]*1.5,R[3]*1.05,...d2,l);
+  h.cap(...medio(b,c,.4),R[2],...c,R[3],L.piel,G);if(sub){h.cap(...a,R[0],...b,R[1],L.ropa,G);h.cap(...b,R[1],...q,R[2]+.7*k,L.ropa,G)}return}
+ const R=[8.6,7,6.2,4.8].map(v=>v*k),tela=L.pollera?L.piel:L.pan;if(!n){munonH(h,a[0]+d1[0]*10,a[1]+d1[1]*2,R[0]*.92,...d1,l);return}
+ if(n<2){const q=medio(a,b,.88);h.cap(...a,R[0],...q,R[1],tela,G);munonH(h,q[0]+d1[0]*3,q[1]+d1[1]*3,R[1],...d1,l);return}
+ if(n>2){const p=[c[0]+d2[0]*5*k,c[1]+d2[1]*5*k];h.cap(c[0]+d2[0]*k,c[1]+d2[1]*k,5*k,p[0]+d2[0]*4*k,p[1]+d2[1]*4*k+1.5*k,4.6*k,L.zap,G);h.cap(p[0]+d2[0]*6.6*k,p[1]+d2[1]*6.6*k-2*k,1.1*k,p[0]+d2[0]*6.6*k,p[1]+d2[1]*6.6*k+4*k,1.1*k,'#d8d2c6',{g:3,plano:3,l})}
+ else munonH(h,c[0]+d2[0]*1.5,c[1]+d2[1]*1.5,R[3]*1.05,...d2,l);
+ h.cap(...a,R[0],...b,R[1],tela,G);h.cap(...b,R[1],...c,R[3],tela,G);
+ if(!L.pollera&&n>1){const p=[-d2[1],d2[0]];for(const s of [-.5,.4])h.cap(b[0]+p[0]*s*R[1]-1,b[1]+p[1]*s*R[1],.6,b[0]+p[0]*(s+.35)*R[1]+3,b[1]+p[1]*(s+.35)*R[1],.5,shadeHex(L.pan,-26),{g:3,plano:3})}}
+// dónde va cada articulación en cada postura. b = [hombro, codo, muñeca], p = [cadera, rodilla, tobillo]
+const HOM={D:[-39,15],I:[-39,-15]},CAD={D:[9,7.5],I:[9,-7.5]};
+function postura(pose,f,v){const B=(D,I)=>({D:[HOM.D,...D],I:[HOM.I,...I]}),Pn=(D,I)=>({D:[CAD.D,...D],I:[CAD.I,...I]});
+ if(pose==='duerme'){const s=f?.8:0;return{lado:1,cab:[-63,-4],b:{D:[[-38,8],[-30,-14-s],[-50,-21]],I:[[-38,-5],[-46,-24],[-66,-19]]},p:{D:[[8,5],[40,-13],[68,-2]],I:[[8,-3],[34,-24],[61,-16]]},s}}
+ if(pose==='acostado')return{cab:[-64,0],atras:1,b:B([[-55,31],[-73,13]],[[-55,-31],[-73,-13]]),p:Pn([[45,9],[80,3]],[[45,-10],[80,-7]]),s:f?.6:0};
+ if(pose==='desmayado')return{cab:[-62,-5],gira:-3,b:B([[-22,32],[1,38]],[[-54,-32],[-75,-37]]),p:Pn([[43,17],[74,9]],[[42,-13],[76,-19]])};
+ if(pose==='arrastra'){const a=[0,1,0,-1][f%4];return{nuca:1,cab:[-64,a*2],b:B([[-60-a*5,27],[-80-a*9,19]],[[-60+a*5,-27],[-80+a*9,-19]]),p:Pn([[43,10+a*3],[77,11-a*4]],[[43,-10+a*3],[77,-11-a*4]])}}
+ if(pose==='lucha'){const a=[0,1,0,-1][f%4];return{cab:[-63,a*2],grita:1,b:B([[-52,32+a*2],[-34+a*5,45]],[[-20,-22],[-26-a*6,14+a*6]]),p:Pn([[36,24+a*3],[60+a*6,8]],[[40,-18+a*4],[70-a*7,-22]])}}
+ // sin vida: cada uno cae distinto
+ return[{cab:[-62,4],gira:3,b:B([[-55,31],[-78,34]],[[-25,-33],[-3,-28]]),p:Pn([[44,13],[78,20]],[[38,-22],[62,-3]])},
+  {cab:[-62,-4],gira:-3,b:B([[-18,28],[-2,12]],[[-45,-36],[-66,-45]]),p:Pn([[40,22],[70,30]],[[45,-9],[80,-12]])},
+  {cab:[-63,3],gira:2,b:B([[-31,36],[-12,47]],[[-32,-36],[-52,-46]]),p:Pn([[45,12],[79,9]],[[41,-18],[74,-29]])}][v%3]}
+function cuerpoHoja(L,pose,f,v,o){const F=o.falta||{},key=['cz',L.pelo,L.ropa,L.pan,pose,f,v,Object.keys(F).sort().join(),(o.her||[]).map(w=>w.z+(w.p||'')+w.x+','+w.y+w.k).join(),o.destro?1:0,Math.round(o.salp||0),o.ojos||0].join('|');let s=hojasA.get(key);if(s)return s;
+ const h=new Hoja(232,124,104,62),W=postura(pose,f,v),mu=pose==='muerto',s_=W.s||0,z=(l,k)=>quedaDe(F,k,l),flanco=W.lado;
+ const [X,Y]=W.cab,sinC=!!F.cabeza,brazo=(l,o1)=>extremidad(h,'brazo',W.b[l],L,z(l,'brazo'),o1),pierna=(l,o1)=>extremidad(h,'pierna',W.p[l],L,z(l,'pierna'),o1);
+ // lo que queda abajo va primero
+ if(flanco){pierna('D',{l:-1});brazo('D',{l:-1})}else{if(W.atras){brazo('D');brazo('I')}pierna('D');pierna('I')}
+ if(L.largo&&!sinC){const q=rndF(9);for(let k=0;k<9;k++){const a=(k-4)*3.1;h.cap(X-6,Y+a*.9,4.4,X-20-q()*9+Math.abs(a)*.9,Y+a*1.75,2.2,k%2?L.pelo:L.pelo2,{g:6,l:k%3?0:-1})}}
+ // cadera y torso
+ const an=flanco?.74:1,tela=L.pan;
+ if(flanco)pierna('I');
+ h.cuerpo([[-4,14*an,-14*an],[4,14.5*an,-14.5*an],[11,15.5*an,-15.5*an],[17,13*an,-13*an]],tela,null,3);
+ if(L.pollera)h.cuerpo([[-2,14*an,-14*an],[14,17*an,-17*an-(flanco?4:0)],[30,20*an,-20*an-(flanco?8:0)],[37,20*an,-20*an-(flanco?9:0)]],tela,null,3);
+ if(!sinC||1){h.cap(-43,Y*.25,6.2,X+(sinC?10:7),Y*.8,5.6,L.piel2,{g:2})}
+ h.cuerpo([[-49,8*an,-8*an],[-45,15*an,-15*an],[-39,19*an+s_,-19*an],[-28,18.5*an+s_,-18.5*an-s_],[-12,16*an+s_,-16*an-s_],[0,15*an,-15*an],[5,15.5*an,-15.5*an]],L.ropa,null,1);
+ // costuras de la ropa: cuello, bolsillo, borde y arrugas
+ h.repinta([1],(x,y,t)=>x<-46.5+Math.abs(y)*.12?L.det:x>3?[L.osc,Math.max(1,t-1)]:!L.pollera&&!W.nuca&&!flanco&&x>-22&&x<-13&&Math.abs(y)<9&&(x<-20||x>-14.5||Math.abs(y)>7.5)?[L.osc,2]:0);
+ for(const [a,b,c,d] of [[-31,12,-26,6],[-9,-13,-4,-7],[-10,12,-3,9]])h.cap(a,b*an,.6,c,d*an,.6,L.osc,{g:1,plano:2});
+ if(sinC)munonH(h,X+9,Y*.8,6.6,-1,0);else cabezaPiso();
+ if(flanco)brazo('I');else if(!W.atras){brazo('D');brazo('I')}
+ if(o.destro){h.elip(-19,0,19,12,'#8f1519',{g:9,l:-1});h.elip(-19,0,15.5,9,'#4a070a',{g:9,plano:2});for(let k=0;k<5;k++)for(const q of [-1,1])h.cap(-31+k*5,q*10.5,1.3,-30+k*5,q*4.5,.8,'#efe6d2',{g:9,plano:4});const q=rndF(31);for(let k=0;k<9;k++)h.elip(-16+q()*17,-6+q()*11,3.1,2.4,k%3?'#c86a6a':'#e39a94',{g:9});h.tira([[-6,-6,2.4],[4,-13,2.4],[-2,-22,2.4],[8,-27,2.2],[3,-34,2]],'#c86a6a',{g:9})}
+ heridasPiso();
+ // ropa salpicada
+ {const q=rndF(77),n=Math.min(34,Math.round((o.salp||0)*3));for(let k=0;k<n;k++){const x=-45+q()*118,y=-17+q()*34,r=q()<.3?1.5:.8,i=h.en(x,y);if(i>=0&&h.c[i])h.elip(x,y,r,r,k%3?'#8a0f12':'#b01217',{g:9,plano:3})}}
+ s={cv:h.lienzo(),k:1,gx:h.gx,gy:h.gy};if(hojasA.size>420)hojasA.clear();hojasA.set(key,s);return s;
+
+ function cabezaPiso(){const g=W.gira||0,c1=L.piel,cerr=o.ojos==='cerrados',P1=(x,y,c,t=3)=>h.pon(X+x,Y+y,c,t,9);
+  if(W.nuca){h.elip(X-2,Y,14,13.5,L.pelo,{g:7});for(let k=-3;k<4;k++)h.cap(X-11,Y+k*2.6,.8,X+6,Y+k*3,.6,L.pelo2,{g:7,plano:2});if(!F.orejaD)h.elip(X+2,Y+13.5,3,2,c1,{g:7});if(!F.orejaI)h.elip(X+2,Y-13.5,3,2,c1,{g:7});return}
+  if(flanco){h.elip(X-3,Y+3,14,12.5,L.pelo,{g:7});h.elip(X+2,Y-3,11,11,c1,{g:7});h.cap(X-9,Y-6,4,X-7,Y+4,5,L.pelo,{g:7});if(F.orejaI)h.elip(X+1,Y+4,2.6,1.8,'#8f1519',{g:9,plano:2});else{h.elip(X+1,Y+4,3,2.2,L.piel2,{g:9,plano:3});P1(1,4,L.piel2,1)}
+   h.cap(X-1,Y-8,.6,X+2,Y-9,.6,'#4a2f22',{g:9,plano:1});h.cap(X-4,Y-7,.6,X-4,Y-10,.6,L.pelo,{g:9,plano:2});h.elip(X+4,Y-14,2,1.6,c1,{g:7});h.cap(X+8,Y-10,.6,X+8,Y-12,.6,'#8a3f38',{g:9,plano:2});return}
+  // mirando para arriba: el pelo queda hacia la coronilla y la cara hacia el pecho
+  h.elip(X-3,Y,14,14,L.pelo,{g:7});for(const [l,q] of [['D',1],['I',-1]])if(F['oreja'+l])h.elip(X+1,Y+q*12+g*.4,2.4,1.8,'#8f1519',{g:9,plano:2});else h.elip(X+1,Y+q*13+g*.3,2.8,2,c1,{g:7});
+  h.elip(X+1.5,Y+g*.5,11.5,11.8,c1,{g:7});h.cap(X-9,Y-8+g*.4,3.2,X-9,Y+8+g*.4,3.2,L.pelo,{g:7});h.cap(X-6,Y+5+g,1.8,X-5,Y+8+g*.6,1.5,L.pelo,{g:7});h.cap(X-13,Y-4,.8,X-12,Y+5,.7,L.pelo2,{g:7,plano:4});
+  for(const q of [-5.5,5.5]){const y=q+g;h.cap(X-4,Y+y-2.2,.6,X-4,Y+y+2.2,.6,L.pelo,{g:9,plano:3});
+   if(mu){for(const j of [-1,0,1]){P1(j,y+j,'#1a1210',2);P1(j,y-j,'#1a1210',2)}}else if(cerr)h.cap(X+.5,Y+y-2,.6,X+.5,Y+y+2,.6,'#6b4a35',{g:9,plano:2});else{h.elip(X,Y+y,2.1,2.3,'#ffffff',{g:9,plano:3});h.elip(X+.6,Y+y,1.2,1.3,'#1a1210',{g:9,plano:2})}}
+  h.cap(X+3,Y+g,.9,X+5,Y+g*1.1,1.2,L.piel2,{g:9,plano:3});
+  if(W.grita)h.elip(X+8.5,Y+g,2.4,3.6,'#5a1512',{g:9,plano:3});else if(mu){h.elip(X+8.5,Y+g,1.5,2.8,'#5a1a18',{g:9,plano:3});h.cap(X+9,Y+g-2,.8,X+11,Y+g-9,.7,'#a3161b',{g:9,plano:3})}else h.cap(X+8.5,Y+g-2.6,.7,X+8.5,Y+g+2.6,.7,L.largo?'#b23a5a':'#a3564c',{g:9,plano:3})}
+ // cada herida, en su parte y en su lugar
+ function heridasPiso(){for(const w of o.her||[]){const p=w.p||(w.z==='brazo'?(w.x<0?'brazoI':'brazoD'):w.z==='pierna'?(w.x<0?'piernaI':'piernaD'):w.z);if(!tieneF(F,p))continue;const u=((w.x*7+w.y*13)%10+10)%10/10,l=/I$/.test(p)?'I':'D',c=clasePt(p),br=/brazo|mano/.test(c);let x,y,s=1.7;
+   if(c==='cabeza'||c==='oreja'){x=X-6+u*11;y=Y+w.x*.8}else if(c==='torso'){x=-40+(w.y-26)*1.25;y=LIM(w.x*.95,-14,14)*an;s=2.1}
+   else{const q=br?W.b[l]:W.p[l],t=c==='brazo'||c==='pierna'?[0,.35+u*.5]:c==='mano'||c==='pie'?[1,1]:[1,.2+u*.6];if(quedaDe(F,br?'brazo':'pierna',l)<=t[0])continue;[x,y]=medio(q[t[0]],q[t[0]+1],t[1])}
+   if(w.k==='venda'){h.cap(x-3,y-(c==='torso'?15:6),2,x-3,y+(c==='torso'?15:6),2,'#f2ece0',{g:9});continue}
+   if(w.k==='golpe'){h.elip(x,y,3.6,3,'#6a3a72',{g:9,plano:2});continue}if(w.k==='quemado'){h.elip(x,y,4.5,3.8,'#5a2418',{g:9,plano:2});h.elip(x,y,2.4,2,'#c8503a',{g:9});continue}
+   if(w.k==='mordida'){for(let j=0;j<3;j++)for(const e of [-2.4,2.4])h.elip(x+(j-1)*3,y+e,1,1,'#8a0f12',{g:9,plano:2});continue}if(w.k==='garra'){for(let j=-1;j<2;j++)h.cap(x+j*3-1.5,y+4,1,x+j*3+1.5,y-4,.7,'#8a0f12',{g:9,plano:2});continue}
+   hoyo(h,x,y,s,w.k==='bala'?'hueco':w.k,c==='torso'?.75:.5)}}}
+// (c,b) = centro y borde de abajo, como siempre
+function acostada(L,c,b,muerta,o={}){const t=o.t||0,pose=muerta?'muerto':o.pose||(o.duerme?'duerme':tirado({falta:o.falta})?'arrastra':'acostado'),f=muerta||pose==='desmayado'?0:pose==='arrastra'?(o.anda?Math.floor(t/190)%4:0):pose==='lucha'?Math.floor(t/110)%4:Math.floor(t/1500)%2,x=Math.round(c+(pose==='duerme'?6:-2)),y=Math.round(b-18);
+ O('rgba(0,0,0,.2)',x-78,y-13,(quedaDe(o.falta,'pierna','D')+quedaDe(o.falta,'pierna','I')?158:104),40);
+ const s=cuerpoHoja(L,pose,f,o.v||0,Object.assign({},o,{ojos:pose==='duerme'||pose==='desmayado'||o.duerme?'cerrados':0}));cx.drawImage(s.cv,x-s.gx,y-s.gy)}
+
+// la frazada: toma la forma del cuerpo que tiene abajo, desde x0 hasta los pies
+function mantaHoja(s,key,x0){key='mt|'+key+'|'+x0;let m=hojasA.get(key);if(m)return m;const w=s.cv.width,h=s.cv.height,cv=document.createElement('canvas');cv.width=w;cv.height=h;const g=cv.getContext('2d');
+ const capa=(col,k,dx,dy)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const q=c.getContext('2d');for(let i=-k;i<=k;i+=Math.max(1,k))for(let j=-k;j<=k;j+=Math.max(1,k))q.drawImage(s.cv,i+dx,j+dy);q.globalCompositeOperation='source-in';q.fillStyle=col;q.fillRect(0,0,w,h);g.drawImage(c,0,0)};
+ capa('#a83f36',6,1,0);capa('#c9524a',5,0,-1);capa('#de6a5e',3,0,2);g.clearRect(0,0,s.gx+x0,h);m={cv,gx:s.gx,gy:s.gy};hojasA.set(key,m);return m}
+// acostado en la cama: el mismo cuerpo, girado con la cabeza para arriba. y = la cintura. solo = nada más que la frazada (cuando está sentado)
+function acostadaCama(L,c,y,pose,f,esp,o,x0,solo){const s=cuerpoHoja(L,pose,f,0,Object.assign({},o,{ojos:pose==='duerme'||o.ojos?'cerrados':0})),m=mantaHoja(s,pose+f+Object.keys(o.falta||{}).sort(),x0);
+ cx.save();cx.imageSmoothingEnabled=false;cx.translate(Math.round(c),Math.round(y));cx.rotate(Math.PI/2);if(esp)cx.scale(1,-1);if(!solo)cx.drawImage(s.cv,-s.gx,-s.gy);cx.drawImage(m.cv,-m.gx,-m.gy);cx.restore()}
+
+/* ---------- partes sueltas de una persona ---------- */
+function piezaHoja(k,c,n){const key=['pz',k,c.join(),n].join('|');let s=hojasA.get(key);if(s)return s;const h=new Hoja(110,50,55,25),br=/brazo|mano/.test(k),L=br?{ropa:c[0],piel:c[1]}:{pan:c[0],piel:c[0],zap:c[1],pollera:0},z=.82,o={k:z};
+ const T=(br?[24,24]:[34,33]).map(v=>v*z),ini=k==='brazo'||k==='pierna'?0:k==='mano'||k==='pie'?2:1,r0=(br?[6.2,5.2,3.7]:[8.6,7,4.8])[ini]*z;
+ if(k==='oreja_h'){h.elip(0,0,4,2.8,c[0],{g:7});h.elip(1,0,2,1.3,shadeHex(c[0],-40),{g:7,plano:3});h.elip(-3.4,0,1.6,1.8,'#8f1519',{g:9,plano:2})}
+ else{const tot=(ini<1?T[0]:0)+(ini<2&&n>1-ini?T[1]:0),a=[-tot/2,0],b=ini<1?[a[0]+T[0],3]:a,d=ini<2?[b[0]+T[1],-1]:b;
+  if(ini===0)extremidad(h,br?'brazo':'pierna',[a,b,d],L,n,o);
+  else if(ini===1){const e=[a[0]-1,0];extremidad(h,br?'brazo':'pierna',[e,a,d],L,n+1,Object.assign({},o,{sub:1}))}
+  else if(br){h.cap(-5,0,3.3*z,1,0,3.4*z,c[1],{g:3});for(let j=-1;j<3;j++)h.cap(1,j*1.5-.7,1.2,6.5-Math.abs(j-.5),j*2-1,.9,c[1],{g:3});h.cap(-1,2,1.2,3,5,1,c[1],{g:3})}
+  else{h.cap(-4,0,4.6*z,6,1,4.6*z,c[1],{g:3});h.cap(-7,0,3.9*z,-4,0,4.4*z,c[0],{g:3})}
+  munonH(h,(ini===2?-7:a[0])-1,0,r0*.95,-1,0)}
+ s={cv:h.lienzo(),k:1,gx:h.gx,gy:h.gy};hojasA.set(key,s);return s}
 
 // DIBUJO — Todo lo que se pinta en el cuarto, a escala: 1 píxel = 1 cm (lo que mide de alto se dibuja a la mitad)
 function shade(h,a){const n=parseInt(h.slice(1),16),f=v=>Math.max(0,Math.min(255,v+a));return`rgb(${f(n>>16)},${f(n>>8&255)},${f(n&255)})`}
@@ -3120,26 +3287,26 @@ function figura(L,c,b,o){
  const bj=sit||enPiso?0:Math.round(g.baja||0)+(pose==='bailar'?Math.round(Math.abs(Math.sin(t/140))*3):0),s=Math.round(b-85+low-salto-(walk?Math.abs(Math.cos(f))*2:0)+bj),X=x=>m<0?c-x:c+x,Q=(k,x,y,w,h)=>P(k,Math.round(m<0?c-x-w:c+x),Math.round(s+y),w,h),fin=85-low;
  const piel=L.pollera?L.piel:L.pan,piel2=L.pollera?L.piel2:L.pan2,lejos=L.pollera?L.piel2:shade(L.pan,-12);
  const inc=Math.round((g.tor||0)+(lado&&walk>1?4:0)),U=(k,x,y,w,h)=>Q(k,x+inc,y,w,h),XU=x=>X(x+inc);
- // lo que queda de una pierna que ya no está
- const ft=falta||{},munon=(x,l)=>{const y=L.pollera?8:0;Q(l?lejos:piel,x,50,12,9+y);Q('#8a0f12',x,58+y,12,4);Q('#6a0c10',x+1,62+y,3,3);Q('#a3161b',x+6,62+y,3,4);Q('#8a0f12',x+10,61+y,2,3);Q('#d8c9a8',x+4,61+y,2,4);if(o.her&&o.her.some(w=>w.k!=='venda')||S.sangre.length)for(let j=0;j<2;j++)Q('#b01217',x+3+j*5,66+y+((Math.floor(t/70)+j*7)%16),2,4)};
+ // lo que queda de una pierna: 0 nada, 1 hasta la rodilla, 2 hasta el tobillo
+ const ft=falta||{},nD=quedaDe(ft,'pierna','D'),nI=quedaDe(ft,'pierna','I'),munon=(x,l,n)=>{const h=n>1?26:n?17:L.pollera?16:9;Q(l?lejos:piel,x,50,12,h);munonP(X(x+6),s+51+h,12)};
  // piernas
  // sentado en algo: los muslos van hacia adelante y las piernas cuelgan del borde
  if(sit){if(lado){Q(piel2,-8,48,29,12);Q(piel,11,56,10,14);Q(L.zap,11,68,16,6)}
-  else if(dir==='d'){Q('rgba(0,0,0,.22)',-27,44,54,14);for(const x of [-22,3]){Q(piel2,x,51,19,17);Q(piel,x+(x<0?0:15),51,4,17);Q(shade(piel2,14),x+2,64,15,4);Q(shade(piel,-14),x+3,68,13,15);Q(L.zap,x+1,82,17,6)}}
+  else if(dir==='d'){Q('rgba(0,0,0,.22)',-27,44,54,14);for(const x of [-22,3]){const n=x<0?nI:nD;if(!n){Q(piel2,x,51,19,8);munonP(c+x+9,s+60,16);continue}Q(piel2,x,51,19,17);if(n<2){munonP(c+x+9,s+69,15);continue}if(n<3){Q(shade(piel,-14),x+3,64,13,15);munonP(c+x+9,s+80,12);continue}Q(piel,x+(x<0?0:15),51,4,17);Q(shade(piel2,14),x+2,64,15,4);Q(shade(piel,-14),x+3,68,13,15);Q(L.zap,x+1,82,17,6)}}
   else Q(piel,-17,48,34,12)}
  // sentado en el piso, con las piernas cruzadas
  else if(pose==='sentarse'){if(lado){Q(piel,-12,50,32,9);Q(piel2,-6,50,20,3);Q(L.zap,12,57,14,6)}else{Q(piel,-24,49,48,10);Q(piel2,-22,49,18,4);Q(piel2,6,49,16,4);Q(L.zap,-13,57,12,6);Q(L.zap,2,57,12,6)}}
  else if(!low){
-  if(lado){const pierna=(a,k1)=>{const fx=walk?Math.sin(a)*(walk>1?15:11):0,al=walk?Math.max(0,Math.cos(a))*(walk>1?11:6):0,py=79-bj-al,kx=fx*.45+(walk?3+al*.7:bj*.55),ky=65-bj*.6-al*.4;linea(k1,X(0),s+53,X(kx),s+ky,11);linea(k1,X(kx),s+ky,X(fx),s+py-3,10);Q(L.zap,Math.round(fx)-6,py,16,6)};
-   if(ft.piernaI)munon(-5,1);else pierna(f+Math.PI,walk||bj?lejos:piel2);if(ft.piernaD)munon(-5);else pierna(f,piel)}
-  else for(const [x,k] of [[-14,1],[2,-1]]){if(x<0?ft.piernaI:ft.piernaD){munon(x);continue}const u=walk?Math.round(Math.max(0,Math.sin(f)*k)*(walk>1?10:6)):0,ab=Math.round(bj*.3)*(x<0?-1:1);Q(piel,x+ab,50,12,29-u-bj);Q(piel2,x+ab+1,50,4,27-u-bj);Q(L.zap,x+ab-1,79-u-bj,14,6);if(walk&&u>3)Q('rgba(0,0,0,.25)',x+ab-1,83-u,14,2)}
+  if(lado){const pierna=(a,k1,n)=>{const fx=walk?Math.sin(a)*(walk>1?15:11):0,al=walk?Math.max(0,Math.cos(a))*(walk>1?11:6):0,py=79-bj-al,kx=fx*.45+(walk?3+al*.7:bj*.55),ky=65-bj*.6-al*.4;linea(k1,X(0),s+53,X(kx),s+ky,11);if(n<2){munonP(X(kx),s+ky,11);return}linea(k1,X(kx),s+ky,X(fx),s+py-(n<3?8:3),10);if(n<3)munonP(X(fx),s+py-5,10);else Q(L.zap,Math.round(fx)-6,py,16,6)};
+   if(!nI)munon(-5,1,0);else pierna(f+Math.PI,walk||bj?lejos:piel2,nI);if(!nD)munon(-5,0,0);else pierna(f,piel,nD)}
+  else for(const [x,k] of [[-14,1],[2,-1]]){{const n=x<0?nI:nD;if(n<3){munon(x,0,n);continue}}const u=walk?Math.round(Math.max(0,Math.sin(f)*k)*(walk>1?10:6)):0,ab=Math.round(bj*.3)*(x<0?-1:1);Q(piel,x+ab,50,12,29-u-bj);Q(piel2,x+ab+1,50,4,27-u-bj);Q(L.zap,x+ab-1,79-u-bj,14,6);if(walk&&u>3)Q('rgba(0,0,0,.25)',x+ab-1,83-u,14,2)}
   if(L.pollera)Q(L.pan,lado?-12:-17,49,lado?24:34,Math.max(8,17-Math.round(bj*.4)))}
  else{Q(L.pan,-18,48,36,fin-53);Q(L.pan2,-16,48,10,fin-55);Q(L.zap,-18,fin-6,15,6);Q(L.zap,3,fin-6,15,6)}
  // manos: las del gesto, o las de la postura
  const M=manosDe(pose,dir,lado,sit,walk,f,t),mi=g.i||M[0],md=g.d||M[1],fal=falta||{};
  const brazo=(cual)=>{const iz=cual==='i',k=iz?mi:md,frente=lado?0:iz?-1:1,h=lado?[iz?3:-1,29]:[iz?-18:18,29];
-  if(iz?fal.brazoI:fal.brazoD){const x=XU(h[0]),y=s+28;P(L.ropa,x-4,y-2,8,9);P('#8a0f12',x-4,y+6,8,4);P('#efe6d2',x-1,y+8,3,3);for(let j=0;j<2;j++)P('#b01217',x-2+j*3,y+10+((Math.floor(t/70)+j*6)%16),2,4);return}
-  const p=brazoIK(L,XU,s,h,k,frente,g.manga,lado&&iz),pr=iz?g.pi:g.pd;if(pr){pr(p[0],p[1],m);P(iz&&lado?L.piel2:L.piel,p[0]-3,p[1]-1,6,4)}};
+  const n=quedaDe(fal,'brazo',iz?'I':'D');if(!n){const x=XU(h[0]),y=s+28;P(L.ropa,x-4,y-2,8,8);munonP(x,y+7,8);return}
+  const p=brazoIK(L,XU,s,h,k,frente,g.manga,lado&&iz,n),pr=n<3?null:iz?g.pi:g.pd;if(pr){pr(p[0],p[1],m);P(iz&&lado?L.piel2:L.piel,p[0]-3,p[1]-1,6,4)}};
  const arriba=k=>k[1]<24&&dir!=='u';
  if(g.antes)g.antes(c,s,m);
  // de espaldas, los brazos quedan adelante del cuerpo: se pintan primero
@@ -3158,7 +3325,7 @@ function figura(L,c,b,o){
  if(cara==='u'){H(L.pelo,-13,0,27,19);H(L.pelo2,-8,4,3,12);H(L.pelo,-9,19,19,L.largo?14:2)}
  else if(cl){H(L.pelo,-13,0,11,L.largo?24:14);H(L.pelo,-2,4,8,3);H(L.piel2,-3,10,4,5);H(L.pelo,5,8,6,1);if(cerr)H('#6b4a35',5,12,5,1);else{H('#fff',5,10,4,4);H('#1b1b1b',7,10+abajo,3,4-abajo)}H(L.piel,12,12,2,4);
   if(bo==='grita'){H('#5a1512',7,16,5,5);H('#fff',8,16,4,1)}else if(bo==='abierta'||habla)H('#7a2e2a',7,17,5,3);else if(bo==='mastica')H('#7a2e2a',7,17+Math.floor(t/210)%2,5,1);else{H(['festejar','bailar'].includes(pose)||bo==='sonrie'?'#7a2e2a':'#b5675a',6,18,5,1);if(bo==='sonrie')H('#7a2e2a',5,17,1,1)}}
- else{H(L.piel,-13,10,2,6);H(L.piel,12,10,2,6);H(L.pelo,-13,0,3,10);H(L.pelo,11,0,3,10);H(L.pelo,-10,5,8,2);H(L.pelo,5,5,5,1);
+ else{for(const [l,x] of [['I',-13],['D',12]])if(ft['oreja'+l]){H('#8a0f12',x,10,2,5);H('#b01217',x,15,1,6)}else H(L.piel,x,10,2,6);H(L.pelo,-13,0,3,10);H(L.pelo,11,0,3,10);H(L.pelo,-10,5,8,2);H(L.pelo,5,5,5,1);
   H(L.pelo,-8,8,6,1);H(L.pelo,3,8,6,1);for(const x of [-7,4])if(cerr)H('#6b4a35',x,12,4,1);else{H('#fff',x,10,4,4);H('#1b1b1b',x+(abajo?0:1),10+abajo,3,4-abajo);if(!abajo)H('#fff',x+1,10,1,1)}
   H(L.piel2,0,13,2,3);if(bo==='grita'){H('#5a1512',-3,16,7,5);H('#fff',-2,16,5,1)}else if(pose==='festejar'||pose==='bailar'||bo==='abierta'||habla){H('#7a2e2a',-4,17,10,3);H('#fff',-3,17,8,1)}else if(bo==='mastica')H('#7a2e2a',-2+Math.floor(t/210)%2,18,5,1);else if(bo==='sonrie'){H('#7a2e2a',-3,18,7,1);H('#7a2e2a',-4,17,1,1);H('#7a2e2a',4,17,1,1)}else if(pose==='llorar'||pose==='temblar'){H('#7a4a3a',-2,18,6,1);H('#7a4a3a',-3,19,1,1);H('#7a4a3a',4,19,1,1)}else H(L.largo?'#b23a5a':'#b5675a',-3,18,7,1)}
  // las manos que van a la cara o arriba de la cabeza tapan la cara
@@ -3169,20 +3336,6 @@ function figura(L,c,b,o){
  if(pose==='llorar'&&dir!=='u'){const k=Math.floor(t/160)%5;P('#5ac8fa',c-6,s+15+k*3,2,3);P('#5ac8fa',c+7,s+15+((k+2)%5)*3,2,3)}
  if(pose==='temblar'&&Math.floor(t/300)%2)P('#5ac8fa',c+17,s+2,3,6);
  return s}
-// acostada a lo largo: 170 cm con la cabeza a la izquierda. o: heridas y partes que faltan
-function acostada(L,c,b,muerta,o={}){const x=Math.round(c-85),y=Math.round(b-38),F=o.falta||{},r='#8a0f12',r2='#c01a1e',hu='#efe6d2',t=o.t||0,al=muerta?0:Math.round(Math.sin(t/900));
- if(muerta&&!S.sangre.length){O('rgba(110,12,12,.35)',x-8,y+12,120,38)}P(SOMBRA,x+4,y+33,164,5);
- if(o.destro){// lo que queda de un cuerpo destrozado
-  O('#6f0a0e',x+20,y+2,120,38);O(r,x+30,y+6,96,28);const q=rndF(31);for(let k=0;k<16;k++)P([r2,'#c86a6a',L.ropa,hu,L.pan][k%5],x+30+Math.round(q()*88),y+6+Math.round(q()*22),4+Math.round(q()*8),3+Math.round(q()*5));return}
- const pi=(cual,yy)=>{if(F[cual]){P(L.pollera?L.piel:L.pan,x+88,y+yy,12,12);P(r,x+100,y+yy,5,12);P(hu,x+103,y+yy+4,6,3);return}P(L.pollera?(yy>10?L.piel2:L.piel):yy>10?L.pan2:L.pan,x+88,y+yy,66,12);P(L.zap,x+154,y+yy-(yy>10?0:2),14,14)};
- pi('piernaD',5);pi('piernaI',20);if(L.pollera)P(L.pan,x+84,y+3,36,31);
- P(L.ropa,x+24,y+2-al,64,32+al);P(L.ropa2,x+30,y+5-al,50,8);P(L.osc,x+26,y+31,62,3);P(L.det,x+24,y+4,3,27);
- for(const [q,yy] of [['brazoD',-3],['brazoI',31]])if(F[q]){P(L.ropa,x+32,y+yy,9,7);P(r,x+41,y+yy,4,7);P(hu,x+44,y+yy+2,4,3)}else{P(L.ropa,x+32,y+yy,40,7);P(L.piel,x+72,y+yy,9,6)}
- if(muerta&&(F.brazoD||F.brazoI||F.piernaD)){P(r,x+48,y+12,26,12);for(let k=0;k<4;k++){P('#c86a6a',x+50+k*6,y+13+(k%2)*4,6,5);P('#e39a94',x+51+k*6,y+13+(k%2)*4,3,1)}}
- if(F.cabeza){O(r,x+8,y+9,20,18);P(r2,x+14,y+13,8,9);P(hu,x+11,y+16,7,4)}
- else{if(L.largo)P(L.pelo,x-6,y+3,26,30);P(L.piel,x+2,y+7,22,23);P(L.pelo,x-3,y+6,9,25);P(L.pelo2,x-1,y+10,2,12);
-  for(const k of [11,22])if(muerta){P('#1b1b1b',x+12,y+k,4,1);P('#1b1b1b',x+14,y+k-1,1,3)}else if(o.duerme)P('#6b4a35',x+15,y+k,1,4);else P('#1b1b1b',x+13,y+k,1,4);P('#7a2e2a',x+20,y+16,1,5)}
- if(o.her)dibujarHeridas(o.her.filter(w=>w.k!=='venda'&&!(w.z==='cabeza'&&F.cabeza)).map(w=>Object.assign({},w,{z:'torso',x:Math.round(x+8+w.y*1.8),y:Math.round(y+18+w.x*.7)})),q=>q,q=>q)}
 const zz=(x,y,t)=>{cx.fillStyle='#fff';cx.font='12px "Press Start 2P",monospace';const z=Math.floor(t/600)%3;cx.fillText('z'.repeat(z+1),x,y-z*6)};
 // centro del cuerpo acostado (ocupa 3 casilleros): se corre para no quedar debajo de un mueble
 function centroAcostado(x,y){const X=Math.round(x),Y=Math.round(y),[c,b]=pies(x,y);
@@ -3209,8 +3362,8 @@ const juntos=()=>R.receta&&R.receta.g.amor&&R.receta.fase==='golpes'&&R.receta.t
 const ladoJ=p=>R.x-p.x>.3?1:R.x-p.x<-.3?-1:blocked(Math.round(p.x)-1,Math.round(p.y))?1:-1;
 const privado=()=>!!(R.receta&&R.receta.g.sexo&&R.receta.fase==='golpes');
 function drawPersona(p,t){let [c,b]=pies(p.x,p.y);const mk=p.mk||{},walk=p.path&&p.path.length?(p.huir?2:1):0,L=LOOK.mujer,j=juntos()===p,rc=R.receta,dir=j?(ladoJ(p)>0?'r':'l'):p.dir,lado=dir==='l'||dir==='r',gp=mk.muerto!=null?null:sacudon(p);
- if(mk.muerto!=null){[c,b]=centroAcostado(p.x,p.y);acostada(L,c,b,true,{her:p.her,falta:p.falta,destro:p.destro})}
- else if(tirado(p)){[c,b]=pies(p.x,p.y);c=LIM(c,90,VW-90);acostada(L,c,b+(walk?Math.round(onda(t,520,2)):0),false,{her:p.her,falta:p.falta,t})}
+ if(mk.muerto!=null){[c,b]=centroAcostado(p.x,p.y);acostada(L,c,b,true,{her:p.her,falta:p.falta,destro:p.destro,v:p.nombre.length})}
+ else if(tirado(p)){[c,b]=pies(p.x,p.y);c=LIM(c,90,VW-90);acostada(L,c,b+(walk?Math.round(onda(t,520,2)):0),false,{her:p.her,falta:p.falta,t,anda:walk,pose:'arrastra'})}
  else{const u=t+p.nombre.length*2700,k={t:u%27000,q:99,dir,lado,fr:dir==='d',sit:false,p:1,otra:1};if(gp)c+=Math.round(gp.dx*gp.f*8);
   const ataca=rc&&rc.tg&&rc.tg.p===p&&rc.fase==='golpes'&&DANO_A[rc.nombre];
   const g=j?gestoJuntos(t):gp?gestoGolpeado(k,gp):walk===2?{i:[lado?8:-17,Math.sin(t/90)*5-3],d:[lado?12:17,-Math.sin(t/90)*5-3],boca:'grita'}:walk?null:ataca?{i:lado?[13,12]:[-6,9],d:lado?[16,16]:[7,8],baja:6,boca:'grita',ojos:'cerrados',cab:[lado?-3:0,1]}:ANIM_OTROS[Math.floor(u/27000)%4](k,{});
@@ -3233,11 +3386,11 @@ function lugarDaniel(){
  const ya=Math.hypot(x-R.gvx,y-R.gvy)<12?modo:'';R.sentado=ya&&(q?q.id||a.obj.id:a.hide.id);
  return{x:Math.round(R.gvx),y:Math.round(R.gvy),modo:ya,dir:q&&q.dir,silla:q&&q.silla,z:q?q.z:ya==='oculto'?cajaDe(a.hide).b+1:Math.max(R.gvz||0,R.gvy+.5)}}
 function enMano(t,c,s){
- const a=R.act;if(!a||a.hide||R.receta&&R.receta.fase==='golpes')return;const it=a.item&&a.item.where==='inv'?a.item:null,mate=a.name==='tomar_mate',celu=a.name==='usar_celular'||!!(it&&/celular/i.test(it.n||''));
+ const a=R.act;if(!a||a.hide||!manos(S).length||R.receta&&R.receta.fase==='golpes')return;const it=a.item&&a.item.where==='inv'?a.item:null,mate=a.name==='tomar_mate',celu=a.name==='usar_celular'||!!(it&&/celular/i.test(it.n||''));
  if(!it&&!mate&&!celu)return;const m=R.dir==='l'?-1:1,sube=mate&&Math.sin(t/650)>.7,i=mate?{id:'__mate',forma:'mate'}:celu&&!it?{id:'__celu',forma:'celular'}:it,sp=spriteOf(i),[w,h]=tamDe(i);
  if(R.receta&&R.receta.fase==='apunta'){cx.drawImage(sp,Math.round(c-w/2),s-8-h,w,h);return}
  if(w>30||h>34){const x=Math.round(c-w/2+(w>60?w*.14*m:0)),y=s+40-Math.round(h/2);cx.save();if(m<0){cx.translate(2*c,0);cx.scale(-1,1)}cx.drawImage(sp,m<0?2*c-x-w:x,y,w,h);cx.restore();P(LOOK.daniel.piel,c-12,s+40,6,6);P(LOOK.daniel.piel,c+10,s+38,6,6);return}
- const hx=c+(m>0?18:-18),hy=s+(sube?16:44);
+ const hx=c+(m>0?18:-18)*(R.dir==='d'&&!tiene(S,'manoD')?-1:1),hy=s+(sube?16:44);
  if(sube)P(LOOK.daniel.ropa,hx-4,hy+8,8,20);
  if(celu)P('rgba(127,227,255,.28)',hx-w/2-3,hy-h+2,w+6,h+6);
  cx.drawImage(sp,Math.round(hx-w/2),hy-h+5,w,h);P(LOOK.daniel.piel,hx-3,hy+3,6,6);
@@ -3270,24 +3423,20 @@ function drawGuy(t,l){
  if(!a||!here)R.an=null;else if(!R.an||R.an.a!==a)R.an={a,t0:reloj(),n:Math.max(1,a.left)};
  const at=R.an?reloj()-R.an.t0:0,falta=a?a.left-R.acc:99,cuerpo={her:S.her,falta:S.falta,salp:S.salp};
  const marcas=(...r)=>{const m={};for(const k in mk)if(!((k==='herido'||k==='sangre')&&(S.her||[]).length))m[k]=mk[k];if(Object.keys(m).length)drawMarks(m,...r,7)};
- if(S.dead){[c,b]=centroAcostado(R.x,R.y);acostada(L,c,b,true,cuerpo);marcas(c-80,b-38,160,34);toque('Daniel','170 cm de alto',[c-85,b-42,170,46]);return}
+ if(S.dead){[c,b]=centroAcostado(R.x,R.y);acostada(L,c,b,true,Object.assign({v:S.dead.causa.length},cuerpo));marcas(c-80,b-38,160,34);toque('Daniel','170 cm de alto',[c-85,b-42,170,46]);return}
  if(l.modo==='cama'){
   // antes de acostarse se sienta, bosteza y se estira; al final se despereza
   if(at<2600||(a.name==='dormir'&&falta<1.2)){const u=at<2600?at:1500+(1.2-falta)*900,g=u<1500?bosteza({lado:false},u/1500):{i:clave(u-1500,[[0,[-16,50]],[500,[-21,-7]],[900,[-21,-7]],[1100,[-14,50]]],false),d:clave(u-1500,[[0,[16,50]],[500,[21,-7]],[900,[21,-7]],[1100,[14,50]]],false),ojos:'cerrados'};
-   const s=figura(L,c,b-2,Object.assign({dir:'d',pose:'sentado',t,g},cuerpo));O('#b0443a',c-28,s+57,56,96);O('#d95f53',c-28,s+55,56,94);P('#e98075',c-29,s+53,58,9);toque('Daniel','sentándose en la cama',[c-23,s-6,46,150]);return}
-  const s=b-110,duerme=a.name==='dormir',vu=duerme?Math.floor(at/11000)%3:0,gx=[0,-5,5][vu],re=Math.round(onda(t,3600,1.2));
-  P(L.piel,c-11+gx,s+10,22,21);P(L.pelo,c-13+gx,s+4,26,vu?13:10);P(L.pelo,c-13+gx,s+10,vu===2?9:3,vu===2?20:12);P(L.pelo,c+(vu===1?4:10)+gx,s+10,vu===1?9:3,vu===1?20:12);
-  if(duerme){if(vu!==2)P('#6b4a35',c-7+gx,s+20,5,1);if(vu!==1)P('#6b4a35',c+3+gx,s+20,5,1);zz(c+18,s+2,t)}else{const ci=t%4100<130;for(const x of [-7,4])if(ci)P('#6b4a35',c+x,s+20,4,1);else{P('#fff',c+x,s+18,4,4);P('#1b1b1b',c+x+1,s+18,3,4)}}
-  P('#b5675a',c-2+gx,s+26,5,re>0&&duerme?2:1);P(L.ropa,c-19,s+32,38,18);
-  O('#b0443a',c-23,s+56-re,46,124+re);O('#d95f53',c-23,s+54-re,44,122+re);P('#d95f53',c-20,s+56,38,40);P('#e98075',c-24,s+50-re,48,12);
-  if(vu)linea(L.ropa,c+(vu===1?-14:14),s+48,c+(vu===1?6:-6),s+62,7),P(L.piel,c+(vu===1?5:-11),s+59,7,6);
+   const s=figura(L,c,b-2,Object.assign({dir:'d',pose:'sentado',t,g},cuerpo));acostadaCama(L,c,s+50,'acostado',0,0,cuerpo,4,1);P('#e98075',c-25,s+52,50,9);P('#b0443a',c-25,s+61,50,2);toque('Daniel','sentándose en la cama',[c-23,s-6,46,150]);return}
+  const s=b-110,duerme=a.name==='dormir',esp=duerme&&Math.floor(at/11000)%2===1,re=onda(t,3600,1.2)>0?1:0;acostadaCama(L,c,b-20,duerme?'duerme':'acostado',re,esp,Object.assign({},cuerpo,{ojos:!duerme&&t%4100<130?1:0}),-31);P('#e98075',c-31,b-53,62,10);P('#f09a90',c-31,b-53,62,2);P('#b0443a',c-31,b-43,62,2);
+  if(duerme)zz(c+18,s+2,t);
   toque('Daniel',duerme?'durmiendo':'acostado',[c-22,s,44,180]);return}
  if(l.modo==='oculto'){const f=cajaDe(a.hide);if(a.hide.id==='ducha')cortina(f.X+2,f.W-4,f.b);const y=(a.hide.id==='ducha'?f.b-89:a.hide.id==='cama'?f.b-14:a.hide.id==='mesa'||a.hide.id==='escritorio'?f.b-16:f.Y-8)+Math.round(clave(t,[[0,0],[2200,0],[2500,5],[3600,5],[3900,0]])),ab=Math.floor(t/1800)%6!==0,mi=Math.round(onda(t,2600,1.4));P(L.pelo,c-13,y-8,26,9);P(L.piel,c-11,y,22,9);if(ab){P('#1b1b1b',c-7+mi,y+3,3,4);P('#1b1b1b',c+4+mi,y+3,3,4)}toque('Daniel','escondido',[c-14,y-10,28,20]);return}
- if(l.modo==='echado'||pose==='acostarse'){if(l.modo!=='echado')[c,b]=centroAcostado(R.x,R.y);acostada(L,c,b,false,{her:S.her,falta:S.falta,t,duerme:S.desm||(a&&a.name==='dormir')});if(a&&a.name==='dormir')zz(c-60,b-44,t);if(S.desm)for(let k=0;k<3;k++){const g=t/420+k*2.09;P('#ffd84a',c-68+Math.round(Math.cos(g)*15),b-46+Math.round(Math.sin(g)*4),4,4)}toque('Daniel',S.desm?'desmayado':'170 cm de alto',[c-85,b-42,170,46]);return}
+ if(l.modo==='echado'||pose==='acostarse'){if(l.modo!=='echado')[c,b]=centroAcostado(R.x,R.y);acostada(L,c,b,false,Object.assign({t,pose:S.desm?'desmayado':a&&a.name==='dormir'?'duerme':'acostado'},cuerpo));if(a&&a.name==='dormir')zz(c-60,b-44,t);if(S.desm)for(let k=0;k<3;k++){const g=t/420+k*2.09;P('#ffd84a',c-68+Math.round(Math.cos(g)*15),b-46+Math.round(Math.sin(g)*4),4,4)}toque('Daniel',S.desm?'desmayado':'170 cm de alto',[c-85,b-42,170,46]);return}
  // en el piso, con el animal encima: patalea y se cubre con los brazos
- if(R.lucha){[c,b]=centroAcostado(R.x,R.y);c+=Math.floor(t/70)%2?1:-1;acostada(L,c,b,false,{her:S.her,falta:S.falta,t});for(const [k,x] of [[0,-28],[1,-44]]){const y=b-34-Math.round(Math.abs(onda(t+k*160,330,9)));linea(L.ropa,c+x,b-26,c+x+5,y+7,7);P(L.piel,c+x+2,y,7,8)}toque('Daniel','forcejeando',[c-85,b-42,170,46]);return}
+ if(R.lucha){[c,b]=centroAcostado(R.x,R.y);c+=Math.floor(t/70)%2?1:-1;acostada(L,c,b,false,Object.assign({t,pose:'lucha'},cuerpo));toque('Daniel','forcejeando',[c-85,b-42,170,46]);return}
  // sin las dos piernas anda por el piso, a los codazos
- if(tirado(S)&&!l.modo){[c,b]=pies(R.x,R.y);c=LIM(c,90,VW-90);acostada(L,c,b+(here?0:Math.round(onda(t,520,2))),false,cuerpo);toque('Daniel',cuerpoTexto(S),[c-85,b-42,170,46]);return}
+ if(tirado(S)&&!l.modo){[c,b]=pies(R.x,R.y);c=LIM(c,90,VW-90);acostada(L,c,b+(here?0:Math.round(onda(t,520,2))),false,Object.assign({t,anda:!here,pose:'arrastra'},cuerpo));toque('Daniel',cuerpoTexto(S),[c-85,b-42,170,46]);return}
  if(l.modo==='sentado')pose='sentado';
  const j=juntos();if(j){const q=pies(j.x,j.y);const g=24*ladoJ(j);figura(L,q[0]+g,q[1]+1,Object.assign({dir:g>0?'l':'r',pose:'normal',t,g:gestoJuntos(t)},cuerpo));toque('Daniel','170 cm de alto',[q[0]+g-23,q[1]-90,46,92]);return}
  const walk=here?0:R.run?2:1,suelto=here&&a&&!rc&&!R.hit&&!l.modo&&!a.obj&&!a.look&&!a.mira&&!a.limpia&&!a.slide,dir=R.arr?dirArrastre():l.modo&&l.dir||(suelto&&R.dir==='u'?'d':R.dir),lado=dir==='l'||dir==='r',k={t:at,q:falta,p:R.an?falta/R.an.n:1,dir,lado,fr:dir==='d',sit:pose==='sentado'||pose==='sentarse'};
@@ -3377,11 +3526,13 @@ const entre=(t,a,b)=>t>=a&&t<b;
 
 /* ---------- brazos y cosas en la mano ---------- */
 const linea=(col,x0,y0,x1,y1,g)=>{const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0),1),p=Math.max(1,Math.floor(g/3));for(let k=0;k<=n;k+=p)P(col,Math.round(x0+(x1-x0)*k/n-g/2),Math.round(y0+(y1-y0)*k/n-g/2),g,g)};
+// la punta de algo cortado: carne, hueso y sangre que gotea
+function munonP(x,y,w){x=Math.round(x-w/2);y=Math.round(y-2);const u=Math.floor(performance.now()/70);P('#8a0f12',x,y,w,4);P('#6a0c10',x+1,y+4,Math.max(2,w>>2),3);P('#a3161b',x+(w>>1),y+4,2,4);P('#c9524c',x+1,y,Math.max(2,w>>1),2);P('#e6dcc6',x+(w>>1)-1,y+3,2,4);for(let j=0;j<2;j++)P('#b01217',x+1+j*(w>>1),y+7+((u+j*7)%16),2,3)}
 // brazo con codo, del hombro a la mano. frente: -1 izquierdo, 1 derecho, 0 de costado
-function brazoIK(L,X,s,h,k,frente,manga,osc){let dx=k[0]-h[0],dy=k[1]-h[1],d=Math.hypot(dx,dy)||1;const z=Math.max(1,Math.min(1.45,d/25.8)),A=13.8*z,B=12.4*z;if(d>A+B-.4){const q=(A+B-.4)/d;dx*=q;dy*=q;d=A+B-.4;k=[h[0]+dx,h[1]+dy]}
+function brazoIK(L,X,s,h,k,frente,manga,osc,n=3){let dx=k[0]-h[0],dy=k[1]-h[1],d=Math.hypot(dx,dy)||1;const z=Math.max(1,Math.min(1.45,d/25.8)),A=13.8*z,B=12.4*z;if(d>A+B-.4){const q=(A+B-.4)/d;dx*=q;dy*=q;d=A+B-.4;k=[h[0]+dx,h[1]+dy]}
  const a=(A*A-B*B+d*d)/(2*d),hh=Math.min(k[1]>42&&Math.abs(dx)<9?3:99,Math.sqrt(Math.max(0,A*A-a*a))),mx=h[0]+dx*a/d,my=h[1]+dy*a/d,E=[[mx-dy*hh/d,my+dx*hh/d],[mx+dy*hh/d,my-dx*hh/d]],pt=e=>frente?e[0]*frente+e[1]*.5:e[1]-e[0]*.6,e=pt(E[0])>pt(E[1])?E[0]:E[1];
  const c=manga||(osc?shade(L.ropa,-10):L.ropa),q=[e[0]+(k[0]-e[0])*.6,e[1]+(k[1]-e[1])*.6],pl=osc?L.piel2:L.piel;
- linea(c,X(h[0]),s+h[1],X(e[0]),s+e[1],7);linea(c,X(e[0]),s+e[1],X(q[0]),s+q[1],7);linea(pl,X(q[0]),s+q[1],X(k[0]),s+k[1],5);P(pl,Math.round(X(k[0]))-3,Math.round(s+k[1])-3,6,6);return[Math.round(X(k[0])),Math.round(s+k[1])]}
+ linea(c,X(h[0]),s+h[1],X(e[0]),s+e[1],7);if(n<2){munonP(X(e[0]),s+e[1],7);return[Math.round(X(e[0])),Math.round(s+e[1])]}linea(c,X(e[0]),s+e[1],X(q[0]),s+q[1],7);linea(pl,X(q[0]),s+q[1],X(k[0]),s+k[1],5);if(n<3)munonP(X(k[0]),s+k[1],6);else P(pl,Math.round(X(k[0]))-3,Math.round(s+k[1])-3,6,6);return[Math.round(X(k[0])),Math.round(s+k[1])]}
 // un objeto agarrado por el mango, con el ángulo que haga falta (0 = apunta hacia adelante, positivo = hacia abajo)
 function cosa(i,x,y,ang=0,m=1,piv=.12){const [w,h]=tamDe(i),n=da(i.n+' '+i.forma);cx.save();cx.translate(Math.round(x),Math.round(y));if(m<0)cx.scale(-1,1);cx.rotate(ang);
  if(/encendedor|mechero/.test(n)){P('#d23b2f',-2,-3,5,9);P('#c9ccd1',-2,-5,5,3)}
