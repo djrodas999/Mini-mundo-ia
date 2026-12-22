@@ -55,6 +55,7 @@ canvas{display:block;width:100%;aspect-ratio:1;image-rendering:pixelated}
 .bar{height:9px;background:#d8cfb8;border:2px solid var(--line)}
 .bar i{display:block;height:100%;background:var(--sup);transition:width .4s}
 .bar i.low{background:var(--acc)}
+.needs[hidden]{display:none}.sint{font-size:17px;overflow-wrap:anywhere}.sint.mal{color:#a3271b}.needs{margin-top:9px}
 .now{font-size:15px;margin-top:9px}
 .now b{font-weight:600}
 .tabs{display:flex;gap:6px;margin-top:14px}
@@ -91,7 +92,7 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;border:3px solid va
  <div class="ctl"><button id="spd" class="sm" aria-label="Velocidad del tiempo">x1</button><button id="pause" class="sm play">Pausa</button></div>
 </header>
 <div class="screen"><canvas id="cv" width="720" height="785"></canvas><div class="camb"><button id="zs" hidden>Seguir a Daniel</button><button id="zm" aria-label="Alejar">−</button><button id="zp" aria-label="Acercar">+</button><button id="zt">Ver todo</button></div><div class="fichita" id="fichita" hidden></div><div class="conds" id="conds"></div><div class="bubble" id="bub"></div><div class="paused" id="pz">PAUSA</div><div class="dead" id="dead" hidden><div><div class="dl">DANIEL MURIÓ</div><div class="dc" id="deadinfo"></div><div class="row"><button id="revive">Volver atrás</button><button id="reset2">Reiniciar mundo</button></div></div></div></div>
-<div class="box"><div class="needs" id="needs"></div><div class="now" id="now"></div></div>
+<div class="box"><div class="sint" id="sint"></div><div class="needs" id="needs" hidden></div><div class="now" id="now"></div></div>
 <div class="box talk">
  <div class="row one">
   <input id="txt" placeholder="Escribí lo que quieras que pase…" enterkeyhint="send" autocomplete="off" aria-label="Intervención">
@@ -129,6 +130,7 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;border:3px solid va
   <div class="row"><button id="test">Probar conexión</button><button id="models">Ver modelos</button></div>
   <p class="small" id="testout"></p>
  </details>
+ <label class="chk"><input type="checkbox" id="barras"> Mostrar las barras de necesidades</label>
  <details><summary>Copias de la partida</summary>
   <p class="small">Se hace una sola por día de juego y quedan las últimas 3. Guardala también en un archivo: si se borran los datos del navegador, es la única forma de recuperarla. Las copias no incluyen tu API key.</p>
   <div class="row"><button id="guardarcopia">Guardar copia en un archivo</button><button id="cargarcopia">Cargar copia</button></div>
@@ -147,7 +149,7 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;border:3px solid va
 const $=id=>document.getElementById(id);
 // 1 píxel = 1 cm. Un casillero mide 60 x 60 cm; la pared, 250 cm de alto (125 px). OY lleva la fila de casilleros al dibujo.
 const T=60,GW=12,GH=12,MIN_GAP=12000,PARED=125,OY=PARED-T,VW=GW*T,VH=GH*T+OY;
-const BUILD='v29 · 21/12';
+const BUILD='v30 · 21/12';
 // cv es el cuarto entero, dibujado aparte; pan es lo que se ve por la cámara
 const mundo=document.createElement('canvas');mundo.width=VW;mundo.height=VH;
 const cv=mundo,cx=cv.getContext('2d'),pan=$('cv'),px=pan.getContext('2d');
@@ -165,7 +167,7 @@ Sos filmmaker, fotógrafo, editor de video y de foto, y community manager. Traba
 Sos creativo, tenés ideas todo el tiempo y te gusta armar proyectos propios.
 (Editá este texto: sumá tus gustos, tu humor, tus manías, lo que te preocupa y lo que querés lograr.)`;
 const ABL_MODEL='abliterated-model-large-flash-v2',ABL_BASE='https://api.abliteration.ai/v1';
-const fresh=()=>({min:8*60,needs:{hambre:70,energia:80,higiene:70,animo:65,social:55},pos:[3,3],mem:[],log:[],heard:[],tok:{in:0,out:0,calls:0,auto:0},items:[],personas:[],animales:[],furn:{},fst:{},cond:[],plan:[],lastAI:-9999,hist:[],uso:null,porc:8,pedido:null,copiaDia:0,r20:1,reason:'auto',persona:DEF_PERSONA,key:'',base:ABL_BASE,model:ABL_MODEL,spd:1});
+const fresh=()=>({min:8*60,needs:{hambre:70,energia:80,higiene:70,animo:65,social:55},pos:[3,3],mem:[],log:[],heard:[],tok:{in:0,out:0,calls:0,auto:0},items:[],personas:[],animales:[],furn:{},fst:{},cond:[],plan:[],lastAI:-9999,hist:[],uso:null,porc:8,pedido:null,copiaDia:0,salud:100,etapa:0,desm:0,desmP:0,curado:-999,inst:0,sinDelivery:0,barras:0,r20:1,reason:'auto',persona:DEF_PERSONA,key:'',base:ABL_BASE,model:ABL_MODEL,spd:1});
 let S=fresh(),guardadaVieja=null; // guardadaVieja: la partida tal como estaba antes de pasar a la v29
 try{const s=JSON.parse(localStorage.getItem('minimundo1')||'null');if(s){S=Object.assign(fresh(),s);if(s.porc==null&&s.items)guardadaVieja=JSON.parse(JSON.stringify(s));
  // v20, una sola vez: pasa al modo Ahorro y al modelo Flash v2 de abliteration.ai
@@ -634,10 +636,14 @@ function tickMinute(){
  else if(a&&arrived&&(a.name==='comer'||a.name==='cocinar')&&!servirse(a)){S.plan=[];R.act={name:'accion_libre',desc:S.pedido?'esperar el pedido con hambre':'mirar la heladera vacía',obj:null,left:12,pose:'normal',faced:1}}
  else if(a&&arrived){const fx=a.name==='dormir'&&a.pose==='acostarse'?{energia:.15}:FX[a.name]||{};for(const k in fx)S.needs[k]+=fx[k];a.left--;
   const crit=Object.keys(S.needs).find(k=>S.needs[k]<8&&!(fx[k]>0));
-  if(crit&&a.left>0){S.plan=[];log('s',`Interrumpe ${label(a.name).toLowerCase()}: ${NL[crit].toLowerCase()} muy baja`);a.left=0}
-  if(a.left<=0){if(a.comida)tragar(a.comida);R.act=null}}
+  // solo corta si puede hacer algo al respecto, y no a cada rato
+  if(crit&&a.left>0&&a.src!=='dir'&&!a.desm&&!a.cura&&!a.huyeF&&S.min>=(R.critMin||0)&&(crit!=='hambre'||comidaSuelta()||(S.porc>0&&heladeraSirve()))){R.critMin=S.min+90;S.plan=[];log('s',`Interrumpe ${label(a.name).toLowerCase()}: ${NL[crit].toLowerCase()} muy baja`);a.left=0}
+  if(a.left<=0){if(a.comida)tragar(a.comida);if(a.cura)curarse();R.act=null}}
  for(const k in S.needs)S.needs[k]=Math.max(0,Math.min(100,S.needs[k]));
+ cuerpoMinuto();
+ if(S.dead){save();renderTop();return}
  animalesMinuto();
+ if(S.dead)return;
  nocheMinuto();
  deliveryMinuto();
  copiaMinuto();
@@ -684,7 +690,7 @@ function step(dt){
  if(R.path.length&&Math.abs(R.path[0][0]-R.x)>.02&&Math.abs(R.path[0][1]-R.y)>.02){const q=tile();if(q[0]!==R.path[0][0]||q[1]!==R.path[0][1])R.path.unshift(q)}
  if(!R.gvEx)R.lev=0;
  if(R.path.length&&R.gvEx&&(R.lev=(R.lev||0)+dt)<.45){} // primero se levanta, después camina
- else if(R.path.length){const [tx,ty]=R.path[0],dx=tx-R.x,dy=ty-R.y,d=Math.hypot(dx,dy),v=(R.run?7.5:4)*dt;
+ else if(R.path.length){const [tx,ty]=R.path[0],dx=tx-R.x,dy=ty-R.y,d=Math.hypot(dx,dy),v=(R.run?7.5:4)*pasoCuerpo()*dt;
   if(Math.abs(dx)>Math.abs(dy))R.dir=dx>0?'r':'l';else if(dy)R.dir=dy>0?'d':'u';
   if(d<=v){R.x=tx;R.y=ty;R.path.shift()}else{R.x+=dx/d*v;R.y+=dy/d*v}}
  if(R.slides.length)slideTick(dt);
@@ -693,12 +699,14 @@ function step(dt){
  personasTick(dt);
  animalesTick(dt);
  defensaTick();
+ huirFuego();
+ if(S.dead)return;
  if(R.parts&&R.parts.length)partsTick(dt);
  if(!R.bici&&!R.path.length&&R.act&&!R.act.faced){R.act.faced=1;const o=R.act.mira||R.act.look||R.act.obj;if(o){const tx=o.w?o.x+o.w/2-.5:o.x,ty=o.h?o.y+o.h/2-.5:o.y;turnTo(tx,ty)}}
  if(R.mira){if(performance.now()<R.mira.t){if(!R.path.length&&!R.bici)turnTo(R.mira.x,R.mira.y)}else R.mira=null}
  if(!R.freeze&&!dirBusy&&!(R.think&&(S.heard.length||S.cond.length))){const sp=(S.cond.length||performance.now()<R.slowUntil)?Math.min(S.spd,1):nocheRapida()?NOCHE:S.spd;R.acc+=dt*sp;while(R.acc>=1){R.acc-=1;tickMinute();if(sp===NOCHE&&!nocheRapida()){R.acc=0;break}}}
  if(!R.bici&&!R.path.length&&!R.slides.length&&blocked(...tile())){const p=freeFloorNear(...tile());R.x=p[0];R.y=p[1]}
- const idle=!R.path.length&&!R.think&&!R.hit&&!R.receta&&!R.def&&!(R.act&&R.act.slide);
+ const idle=!R.path.length&&!R.think&&!R.hit&&!R.receta&&!R.def&&!S.desm&&!(R.act&&R.act.slide);
  if(idle&&!R.act&&R.orden&&R.orden.length){R.sent=0;apply(R.orden.shift(),'dir');R.pending=false;return}
  if(idle&&(R.pending||(!R.act&&(S.plan.length||autopilot()||performance.now()-R.last>MIN_GAP)))){R.pending=false;decide()}
  if(R.bubT&&performance.now()>R.bubT){$('bub').style.display='none';R.bubT=0}}
@@ -779,6 +787,7 @@ function cancelarReceta(){const a=R.receta;if(!a)return;if(a.tg&&a.tg.p)a.tg.p.e
 // casillero libre junto a una persona, nunca encima de ella (primero a los costados, para que se vean los dos)
 function alLado(p){const x=Math.round(p.x),y=Math.round(p.y);return[[x-1,y],[x+1,y],[x,y+1],[x,y-1]].find(q=>!blocked(...q))||freeNeighbor([x,y])}
 function nuevaAccion(a){
+ if(desmayado()){log('s','Daniel está desmayado: lo hace cuando vuelva en sí.');R.orden=[...(R.orden||[]),{actividad:'pensar',duracion:3,accion:a}].slice(-3);return null}
  if(R.receta||R.hit||S.dead){
   if(R.receta&&!S.dead&&a&&a.gesto){R.cola=R.cola||[];if(R.cola.length<2){R.cola.push(a);log('s','Anotado para después: '+a.gesto+(a.blanco?' a '+a.blanco:''))}}
   return null}
@@ -874,7 +883,7 @@ function finishAccion(){
  if(g.amor){S.needs.animo=Math.min(100,S.needs.animo+(g.amor===2?10:7));S.needs.social=Math.min(100,S.needs.social+8)}
  if(g.come){if(a.tool&&esComida(a.tool))tragar(a.tool);else S.needs.hambre=Math.min(100,S.needs.hambre+5)}
  if(g.fuma){S.needs.animo=Math.min(100,S.needs.animo+6);S.needs.higiene=Math.max(0,S.needs.higiene-4)}
- if(a.tg&&a.tg.p&&!an&&g.arma){a.tg.p.huir=1;a.tg.p.next=0;log('s',a.tg.p.nombre+' se asusta y escapa.')}
+ if(a.tg&&a.tg.p&&!an&&g.arma){if(DANO_A[a.nombre])danarPersona(a.tg.p,DANO_A[a.nombre],'por las heridas');if((a.tg.p.mk||{}).muerto==null){a.tg.p.huir=1;a.tg.p.next=0;log('s',a.tg.p.nombre+' se asusta y escapa.')}}
  S.needs.animo=Math.min(100,S.needs.animo+(g.sexo?14:3));
  if(!g.abre)log('a',(g.sexo?'Se acostó con ':(g.yo?'Terminó de ':'')+label(a.nombre).toLowerCase()+' ')+(a.o?(a.o.n||a.o.nombre):'')+(m1?' → '+m1+' quedó '+g.marca:'')+(m2?' y '+g.extra:'')+(a.tg&&a.tg.p&&!an&&g.arma?' ('+a.tg.p.nombre+' se asusta)':''));
  R.act=null;save();renderItems();renderTop();
@@ -917,7 +926,7 @@ function servirse(a){if(a.comida||a.sirvio)return true;if(S.porc>0){S.porc--;a.s
  log('s','La heladera está vacía.');S.needs.animo=Math.max(0,S.needs.animo-3);return false}
 const BOLSA='pedido de comida';
 // algo suelto para comer: a mano, sano y alcanzable
-function comidaSuelta(){return S.items.filter(i=>esComida(i)&&!i.porc&&!(i.mk&&i.mk.podrido!=null)&&!i.fire&&(i.where==='inv'||llega(itemLoc(i)))).sort((a,b)=>(a.where!=='inv')-(b.where!=='inv'))[0]||null}
+function comidaSuelta(){return S.items.filter(i=>esComida(i)&&(!i.porc||!heladeraSirve())&&!(i.mk&&i.mk.podrido!=null)&&!i.fire&&(i.where==='inv'||llega(itemLoc(i)))).sort((a,b)=>(a.where!=='inv')-(b.where!=='inv'))[0]||null}
 const bolsaPedido=()=>S.items.find(i=>i.porc&&(i.where==='inv'||llega(itemLoc(i))))||null;
 const irPorBolsa=b=>b.where==='inv'?{actividad:'accion_libre',accion_libre:'guardar la comida en la heladera',objeto:'heladera',duracion:4}:{actividad:'accion_libre',accion_libre:'buscar el pedido de comida',agarrar:b.n,duracion:3};
 const durmiendo=()=>!!(R.act&&R.act.name==='dormir'&&!R.path.length);
@@ -925,11 +934,12 @@ const durmiendo=()=>!!(R.act&&R.act.name==='dormir'&&!R.path.length);
 function deliveryMinuto(){if(S.dead)return;const a=R.act;
  // está frente a la heladera con el pedido: lo guarda
  if(a&&!R.path.length&&/^guardar la comida/.test(a.desc||'')&&!a.guardo){const b=S.items.find(i=>i.porc&&i.where==='inv');a.guardo=1;if(b){S.porc=Math.min(PORC_MAX,S.porc+b.porc);S.items=S.items.filter(z=>z!==b);log('a','Guarda la comida en la heladera ('+S.porc+' porciones).');a.left=Math.min(a.left,1);a.item=null;a.held=0;renderItems()}}
- if(!S.pedido){if(S.porc<=2&&!S.items.some(i=>i.porc)&&hh()>=9&&hh()<23&&!durmiendo()&&!S.cond.length&&!R.def&&S.min%5===0){
+ if(S.sinDelivery){S.pedido=null;return}
+ if(!S.pedido){if((S.porc<=2||!heladeraSirve())&&!S.items.some(i=>i.porc)&&hh()>=9&&hh()<23&&!durmiendo()&&!S.desm&&!S.cond.length&&!R.def&&S.min%5===0){
    S.pedido={llega:S.min+30+Math.floor(Math.random()*20)};log('m','Le escribe a Delivery: Hola, ¿me mandás comida para unos días?');bubble('Hola, ¿me mandás comida para unos días?','msg','Para Delivery')}
   return}
  if(S.min<S.pedido.llega)return;
- if(durmiendo()||S.cond.length||R.def){S.pedido.llega=S.min+20;return}
+ if(durmiendo()||S.desm||S.cond.length||R.def){S.pedido.llega=S.min+20;return}
  S.pedido=null;const u=OBJ.find(o=>o.id==='puerta').u,b=createItem({nombre:BOLSA,descripcion:'Bolsa del delivery, todavía tibia.',forma:'bolsa',color:'#c9965a',lugar:'piso'},true);if(!b)return;
  b.porc=8;poner(b,u[0],u[1]+1);faceObj('puerta',6000);log('s','Golpean la puerta: llegó el delivery.');bubble('¡Llegó la comida!',false);renderItems();
  if(!R.receta)R.orden=[...(R.orden||[]),irPorBolsa(b),{actividad:'accion_libre',accion_libre:'guardar la comida en la heladera',objeto:'heladera',duracion:4}]}
@@ -942,6 +952,120 @@ const SUENOS=['Sueña que {a} habla, y le cuenta algo de {b}.','Sueña con {a}: 
 function sonar(){const L=uniq([...(S.animales||[]).map(a=>elA(a)),...(S.personas||[]).map(p=>p.nombre),...S.items.filter(i=>i.forma!=='mancha').map(i=>i.n),'la cámara','la planta','la heladera']),p=()=>L.splice(Math.floor(Math.random()*L.length),1)[0];
  const a=p(),b=p(),t=SUENOS[Math.floor(Math.random()*SUENOS.length)].replace('{a}',a).replace('{b}',b).replace(' a el ',' al ').replace(' de el ',' del ');log('p',t);bubble(t,true)}
 function nocheMinuto(){const a=R.act;if(!durmiendo())return;a.dormido=(a.dormido||0)+1;if(a.dormido===150)sonar()}
+
+// CUERPO — Salud escondida, avisos en orden (se queja, se marea, se desmaya, muere), fuego que quema e instinto de cuidarse
+/* S.salud va de 0 a 100. S.etapa: 0 bien, 1 se queja, 2 mareado y lento, 3 al límite. S.desm = minuto en que vuelve en sí (0 = despierto) */
+const ETAPA_MIN=[65,40,15,0];
+const etapaDe=v=>v>=65?0:v>=40?1:v>=15?2:3;
+const desmayado=()=>!!S.desm&&!S.dead;
+// baja la salud sin saltearse ningún paso: un golpe solo no lleva de estar bien a morirse. piso = de ahí no baja por esta causa
+function danar(n,causa,piso=0){if(S.dead||!(n>0))return;const e=S.etapa;let v=S.salud-n;
+ if(e<3)v=Math.max(v,e===2?.5:ETAPA_MIN[e+1]);if(piso)v=Math.max(v,Math.min(S.salud,piso));
+ S.salud=Math.max(0,v);S.causa=causa;
+ if(S.salud<=0){morir(causa);return}
+ cambiarEtapa()}
+function curar(n){S.salud=Math.min(100,S.salud+n);cambiarEtapa()}
+function cambiarEtapa(){let n=etapaDe(S.salud);const e=S.etapa;
+ // para mejorar de etapa hace falta un margen: así no va y viene
+ if(n<e&&S.salud<ETAPA_MIN[e-1]+4)n=e;
+ if(n===e)return;S.etapa=n;
+ if(n>e){if(n===1){log('p','No me siento nada bien.');bubble('No me siento nada bien…',true)}
+  else if(n===2){log('s','Daniel está mareado y camina lento.');bubble('Se me mueve todo…',false);R.run=false}
+  else desmayar()}
+ else if(n===0)log('s','Daniel se siente mejor.');
+ renderTop()}
+function desmayar(){if(S.dead||S.desm)return;if(R.bici)bajarBici();stopDanielSlides();cancelarReceta();
+ Object.assign(R,{hit:null,path:[],def:null,run:false,mira:null});S.plan=[];S.desm=S.min+30;S.etapa=3;
+ R.act={name:'accion_libre',desc:'desmayado',obj:null,left:9999,pose:'acostarse',faced:1,desm:1};
+ log('s','Daniel se desmayó.');bubble('…',false);
+ // a veces el que lo atacaba lo da por muerto
+ for(const a of vivosA())if(a.hace==='atacar'&&!a.obj&&Math.random()<.5){a.g.enojo=0;log('a',Cap(elA(a))+' lo olfatea y lo deja.');empezar(a,'pasear')}
+ save();renderTop()}
+function despertar(){S.desm=0;S.desmP=S.min+180;S.inst=0;if(R.act&&R.act.desm)R.act=null;log('s','Daniel vuelve en sí.');bubble('¿Qué me pasó…?',false);R.pending=true;renderTop()}
+
+/* ---------- fuego ---------- */
+// lo que está prendido, como recuadros en casilleros
+function focos(){if(!hasCond('incendio'))return[];return[...OBJ.filter(o=>(S.fst[o.id]||{}).fire).map(o=>({id:o.id,x:o.x,y:o.y,w:o.w,h:o.h})),
+ ...S.items.filter(i=>i.fire).map(i=>{const p=i.where==='inv'?tile():i.on?null:[i.x,i.y];if(!p)return null;const b=solido(i)?bloque(i):[1,1];return{id:i.id,x:p[0],y:p[1],w:b[0],h:b[1]}}).filter(Boolean)]}
+const distA=(f,x,y)=>Math.hypot(Math.max(f.x-x,0,x-f.x-f.w+1),Math.max(f.y-y,0,y-f.y-f.h+1));
+function distFuego(x,y,L=focos()){let d=99;for(const f of L)d=Math.min(d,distA(f,x,y));return d}
+const QUEMA=1.5; // a esta distancia (en casilleros) quema
+function marcaCuerpo(o,mk,min){(o.mk=o.mk||{})[mk]=S.min+min}
+// el lugar más cercano a salvo del fuego; si no hay, el más lejano al que pueda llegar
+function lejosDelFuego(de,L){const A=alcanzables(de).map(([p,n])=>[p,n,distFuego(p[0],p[1],L)]);return(A.filter(x=>x[2]>=3).sort((a,b)=>a[1]-b[1])[0]||A.sort((a,b)=>b[2]-a[2]||a[1]-b[1])[0]||[null])[0]}
+// cuadro a cuadro: si el fuego está al lado, se aleja solo (salvo que lo esté apagando o se lo hayas pedido vos)
+function huirFuego(){if(!S.cond.length||S.dead||S.desm||R.receta||R.def||R.hit||R.slides.length)return;const L=focos();if(!L.length||distFuego(R.x,R.y,L)>QUEMA)return;
+ const a=R.act,now=performance.now();if(a&&(a.af||[]).some(x=>/apagar/.test(x.estado)))return;if(a&&a.src==='dir'&&S.salud>=40)return;
+ const f=R.path[R.path.length-1];if(f&&distFuego(f[0],f[1],L)>QUEMA)return;if(now<(R.fuegoP||0))return;R.fuegoP=now+500;
+ const p=lejosDelFuego(tile(),L);if(!p||distFuego(p[0],p[1],L)<=distFuego(R.x,R.y,L)+.2)return;
+ if(R.bici)bajarBici();S.plan=[];R.path=bfs(tile(),p);R.run=true;R.emo='asustado';R.act={name:'accion_libre',desc:'alejarse del fuego',obj:null,left:8,pose:'normal',faced:1,huyeF:1};
+ log('a','Se aleja del fuego.');bubble('¡Se quema!',false);renderTop()}
+function fuegoMinuto(){const L=focos();if(!L.length)return;
+ if(distFuego(R.x,R.y,L)<=QUEMA&&!S.dead){const apaga=R.act&&(R.act.af||[]).some(x=>/apagar/.test(x.estado));marcaCuerpo(S,'quemadura',1440);R.hitShake=performance.now()+80;danar(apaga?2:8,'Se quemó en el incendio')}
+ for(const p of personasVivas()){if((p.mk||{}).muerto!=null)continue;const d=distFuego(p.x,p.y,L);if(d<=QUEMA){marcaCuerpo(p,'quemadura',1440);danarPersona(p,8,'quemada por el fuego')}
+  if(d<=3&&!p.huir&&p.presente&&(p.mk||{}).muerto==null){p.huir=1;p.path=[];log('s',p.nombre+' escapa del fuego.')}}
+ for(const a of vivosA()){const d=L.some(f=>f.id===a.sobre||f.id===a.oculto)?0:distFuego(a.x,a.y,L);
+  if(d<=QUEMA&&!(a.medio==='aire'&&a.z>40)){marcaCuerpo(a,'quemadura',1440);a.vida-=a.vidaMax*.08;if(a.vida<=0){matarAnimal(a,'quemado');continue}}
+  if(d<=3&&!(a.medio==='agua'&&!hasCond('inundacion'))){const nuevo=a.g.miedo<60;a.g.miedo=Math.max(a.g.miedo,90);a.g.enojo=0;a.espera=0;if(a.hace!=='huir'&&a.hace!=='irse'||!a.path.length){if(nuevo)log('a',Cap(elA(a))+' escapa del fuego.');empezar(a,'huir')}}}}
+
+/* ---------- otras personas ---------- */
+function danarPersona(p,n,causa){p.mk=p.mk||{};if(p.mk.muerto!=null)return;p.salud=(p.salud==null?100:p.salud)-n;
+ if(p.salud<=0){p.salud=0;p.mk.muerto=0;p.huir=0;p.path=[];log('s',p.nombre+' murió ('+causa+').');S.heard.push('Ves que '+p.nombre+' se murió.');R.pending=true;save()}}
+
+/* ---------- cuidarse solo, sin IA ---------- */
+const heladeraSirve=()=>{const h=OBJ.find(o=>o.id==='heladera');return usable(h)&&!!usoDe(h)};
+const lastimado=()=>{const m=S.mk||{};return m.herido!=null||m.sangre!=null||m.quemadura!=null};
+const quiereCurarse=t=>/\b(cur(o|a|ar|arse|arme)|vend(a|o|ar|arse|arme|aje)|desinfect\w*|botiquin|(lav|limpi)\w* (la|las|mi|mis) (herida|heridas|quemadura|sangre))\b/.test(da(t));
+function curarse(){if(!lastimado()||S.min<S.curado+60){log('a','Se revisa: no hay nada nuevo que curar.');return}S.curado=S.min;const m=S.mk||{};delete m.sangre;for(const k of ['herido','quemadura'])if(m[k])m[k]=Math.min(m[k],S.min+240);curar(15);log('a','Se limpia y se venda.')}
+// qué le urge; null si puede esperar
+function urgencia(){const n=S.needs;
+ if(n.hambre<12){const s=comidaSuelta();if(s)return{actividad:'comer',[s.where==='inv'?'usar_objeto':'agarrar']:s.n,duracion:12};if(S.porc>0&&heladeraSirve())return{actividad:'comer',objeto:'heladera',duracion:20}}
+ if(lastimado()&&S.min>=S.curado+240&&!vivosA().some(a=>a.hace==='atacar'&&!a.obj)){const v=OBJ.find(o=>o.id==='lavabo');return{actividad:'accion_libre',accion_libre:'curarse las heridas',objeto:v&&usable(v)&&usoDe(v)?'lavabo':'',duracion:6}}
+ if(n.energia<6)return{actividad:'dormir',objeto:'cama',duracion:420};
+ return null}
+function instinto(){const a=R.act;if(S.dead||S.desm||R.receta||R.def||R.think||R.hit||R.slides.length||(R.orden&&R.orden.length)||S.min<S.inst)return;
+ if(a&&(a.name==='comer'||a.name==='cocinar'||a.cura||a.huyeF||(a.name==='dormir'&&S.needs.energia<25)))return;
+ // lo que le pediste vos se respeta, salvo que ya no dé más
+ if(a&&a.src==='dir'&&S.etapa<2&&S.needs.hambre>3&&S.needs.energia>2)return;
+ const u=urgencia();if(!u)return;S.inst=S.min+30;
+ const L=focos();if(L.length){const o=OBJ.find(o=>o.id===u.objeto),q=o&&usoDe(o);if(q&&distFuego(q[0],q[1],L)<=QUEMA)return}
+ if(R.bici)bajarBici();R.act=null;R.path=[];S.plan=[];R.sent=0;S.tok.auto++;
+ // sin cama ni sillón, duerme en el piso
+ if(u.actividad==='dormir'&&!OBJ.some(o=>['cama','sillon'].includes(o.id)&&usable(o)&&usoDe(o))){R.act={name:'dormir',desc:'dormir en el piso',obj:null,left:360,pose:'acostarse',faced:1};log('a','Se duerme en el piso.');return}
+ apply(u,'auto')}
+
+/* ---------- cada minuto del juego ---------- */
+function cuerpoMinuto(){
+ fuegoMinuto();if(S.dead)return;
+ const n=S.needs,a=R.act,quieto=!R.path.length;
+ if(n.hambre<3)danar(.028,'Se murió de hambre');if(S.dead)return;
+ if(n.energia<2)danar(.02,'Se murió de agotamiento');if(S.dead)return;
+ // comer, dormir y estar tranquilo curan de a poco
+ if(n.hambre>15&&n.energia>10&&distFuego(R.x,R.y)>QUEMA&&S.salud<100)curar(quieto&&a&&a.name==='dormir'?.1:quieto&&a&&a.name==='comer'?.3:.03);
+ if(S.desm){if(S.min>=S.desm)despertar();else if(!R.act||!R.act.desm){R.path=[];R.act={name:'accion_libre',desc:'desmayado',obj:null,left:9999,pose:'acostarse',faced:1,desm:1}}}
+ else if(S.etapa===3&&S.min>=(S.desmP||0))desmayar();
+ for(const p of S.personas||[])if(p.salud!=null&&p.salud<100&&(p.mk||{}).muerto==null)p.salud=Math.min(100,p.salud+.07);
+ for(const v of vivosA())if(v.vida<v.vidaMax&&v.g.hambre<85&&(v.mk||{}).quemadura==null)v.vida=Math.min(v.vidaMax,v.vida+v.vidaMax*.0008);
+ for(const o of [S,...(S.personas||[])])if(o.mk&&o.mk.quemadura&&o.mk.quemadura<=S.min)delete o.mk.quemadura;
+ instinto()}
+// camina más lento si está mal
+const pasoCuerpo=()=>S.etapa>=2?.45:S.needs.hambre<6||S.needs.energia<6?.7:1;
+
+/* ---------- cómo se siente, en palabras ---------- */
+function sensaciones(){const n=S.needs,m=S.mk||{},L=[];
+ if(S.desm)return['está desmayado'];
+ if(S.etapa===3)L.push('apenas se tiene en pie');else if(S.etapa===2)L.push('está mareado y camina lento');
+ if(m.sangre!=null)L.push('está sangrando');if(m.quemadura!=null)L.push('le arde la quemadura');
+ if(n.hambre<8)L.push('está muerto de hambre');if(n.energia<8)L.push('se cae de sueño');
+ if(m.herido!=null&&m.sangre==null)L.push('le duele la herida');
+ if(S.etapa===1)L.push('se siente mal');
+ if(n.hambre>=8&&n.hambre<28)L.push('tiene mucha hambre');if(n.energia>=8&&n.energia<28)L.push('está agotado');
+ if(n.higiene<12)L.push('apesta');if(n.animo<15)L.push('está hundido');if(n.social<12)L.push('se siente muy solo');
+ if(m.borracho!=null)L.push('está borracho');
+ if(n.higiene>=12&&n.higiene<28)L.push('se siente sucio');if(n.animo>=15&&n.animo<32)L.push('está bajoneado');if(n.social>=12&&n.social<28)L.push('extraña hablar con alguien');
+ if(n.hambre>=28&&n.hambre<45)L.push('le está picando el hambre');if(n.energia>=28&&n.energia<42)L.push('está un poco cansado');
+ return L}
+function fraseCuerpo(){if(S.dead)return'';const L=sensaciones().slice(0,3).map((x,i)=>i?x.replace(/^está /,''):x);if(!L.length)L.push('está bien');const t=L.length>1?L.slice(0,-1).join(', ')+(/^i/.test(L[L.length-1])?' e ':' y ')+L[L.length-1]:L[0];return Cap(t)+'.'}
 
 // IA — Hablar con el servidor de IA y leer lo que contesta
 const textoIA=(j,sirve)=>{const m=j.choices?.[0]?.message||{};return parseJSON(m.content,sirve)||parseJSON(m.reasoning_content||m.reasoning,sirve)};
@@ -1003,12 +1127,12 @@ function recuerdosUtiles(foco,n){
 
 function autopilot(){
  if(S.heard.length||S.cond.length)return null;
- {const b=bolsaPedido();if(b&&(b.where!=='inv'||usoDe(OBJ.find(o=>o.id==='heladera'))))return irPorBolsa(b)}
+ {const b=bolsaPedido();if(b&&heladeraSirve())return irPorBolsa(b)}
  if(S.min-S.lastAI>120)return null;
  const n=S.needs,h=hh();
  if(n.energia<25||((h>=0&&h<7)&&n.energia<60)){const until=((7*60-(S.min%1440))+1440)%1440||60;return{actividad:'dormir',objeto:'cama',duracion:Math.min(480,until)}}
  if(n.hambre<30){const s=comidaSuelta();if(s)return{actividad:'comer',[s.where==='inv'?'usar_objeto':'agarrar']:s.n,duracion:12}}
- if(n.hambre<30&&S.porc>0)return Math.random()<.5?{actividad:'comer',objeto:'heladera',duracion:15}:{actividad:'cocinar',objeto:'anafe',duracion:25};
+ if(n.hambre<30&&S.porc>0&&heladeraSirve())return Math.random()<.5?{actividad:'comer',objeto:'heladera',duracion:15}:{actividad:'cocinar',objeto:'anafe',duracion:25};
  if(n.higiene<25)return{actividad:'ducharse',objeto:'ducha',duracion:15};
  return null}
 async function decide(){
@@ -1027,6 +1151,8 @@ async function decide(){
 
 const DURMAX={dormir:480,tomar_mate:8,ver_tele:30,usar_celular:10,descansar:20,comer:15,cocinar:20,ducharse:12,mirar_ventana:6,regar_planta:5,tomar_algo:3,ir_al_bano:5,lavarse:3,mirar_por_la_puerta:5,navegar_internet:25,editar_video:45,editar_fotos:30,practicar_fotos:20,accion_libre:10,pensar:3};
 function apply(r,src){
+ // desmayado no hace nada: lo que estaba por hacer se pierde
+ if(desmayado()){S.heard.splice(0,R.sent||0);R.sent=0;return}
  let act=String(r.actividad||'pensar').toLowerCase().trim().replace(/\s+/g,'_');
  const libre=String(r.accion_libre||'').trim().slice(0,80);
  // limpiar lo que dejaron los animales
@@ -1097,6 +1223,7 @@ function apply(r,src){
   else if(fo){stopDanielSlides();const sl=startSlide(fo,(findTarget(near)||{f:{}}).f.id,'daniel');
    if(sl){R.path=[];R.act={name:'accion_libre',desc:'empujar '+fo.n.toLowerCase()+(sl.t?' hacia '+sl.t.n.toLowerCase():''),obj:null,left:Math.max(dur,5),pose:'empujar',slide:sl,faced:1};R.run=false}
    else{log('s','No hay forma de mover '+fo.n+': no entra o está trabado');R.act.desc='intentar mover '+fo.n.toLowerCase()+', pero está trabado';R.act.name='accion_libre'}}}
+ if(R.act){R.act.src=src||'';if(!tapado&&act==='accion_libre'&&quiereCurarse(R.act.desc))R.act.cura=1}
  if(r.accion&&r.accion.gesto)nuevaAccion(r.accion);
  log('a',`${actName(R.act)}${o&&!gl?' · '+o.n:''}${pose!=='normal'?' · '+pose:''} · ${dur} min${src==='plan'?' (siguiendo su plan)':src==='auto'?' (automático, sin IA)':''}`);
  S.heard.splice(0,R.sent||0);R.sent=0;save();renderTop();if(S.heard.length)R.pending=true}
@@ -1126,6 +1253,7 @@ function userPrompt(){
  const est=[...OBJ.filter(o=>stF(o)).map(o=>o.n+': '+stF(o)),...S.items.filter(i=>stI(i)).map(i=>i.n+': '+stI(i))].join('; ');
  return `Hora: ${clock()} (${partOfDay()}).
 Estado (0 crítico, 100 perfecto): ${Object.keys(S.needs).map(k=>NL[k]+' '+Math.round(S.needs[k])).join(', ')}.
+Cuerpo: ${fraseCuerpo()}${S.etapa?' Tu cuerpo te pide cuidarte: comer, dormir, curarte o alejarte del peligro.':''}
 Heladera: ${S.porc?S.porc+' porciones':'vacía'}${S.pedido?', delivery en camino':''}.
 ${S.cond.length?'SITUACIÓN ACTIVA: '+S.cond.map(c=>COND[c.t].n+(c.t==='temblor'?' (intensidad '+c.k+')':'')+(COND[c.t].m?', quedan '+c.left+' min':'')).join('; ')+'.\n':''}${est?'Cosas con estado: '+est+'.\n':''}Estás ${whereAmI()}.
 ${personasVivas().length?'También está '+personasVivas().map(p=>p.nombre+(p.mk&&p.mk.muerto?' (muerta, tirada)':'')).join(', ')+'.\n':''}${(S.animales||[]).length?'Animales: '+animalesTexto()+'.\n':''}Encima: ${S.items.filter(i=>i.where==='inv').map(nm).join('; ')||'nada'}.
@@ -1287,17 +1415,24 @@ function comidaPara(a){const ok=i=>{const t=da(i.n+' '+i.forma);return a.come===
  const pl=OBJ.find(o=>o.id==='planta');if(a.come!=='carne'&&pl&&!(fst('planta').comida>=3)&&usoDe(pl,casA(a)))return{f:pl};return null}
 
 /* ---------- el cerebro: cada minuto del juego elige una sola cosa ---------- */
+// a quién ataca: a Daniel (obj vacío) o a otra persona
+const blancoA=a=>{if(a.hace==='cazar')return a.meta&&(S.animales||[]).find(x=>x.id===a.meta.presa&&!x.muerto)||null;if(!a.obj)return S.dead?null:R;return personasVivas().find(p=>p.id===a.obj&&(p.mk||{}).muerto==null)||null};
+function elegirBlanco(a){let m=S.dead?99:Math.hypot(R.x-a.x,R.y-a.y);a.obj=null;for(const p of personasVivas()){if((p.mk||{}).muerto!=null)continue;const d=Math.hypot(p.x-a.x,p.y-a.y);if(d<m-.3){m=d;a.obj=p.id}}}
+// la presa más cercana: más débil, bastante más chica y a la que pueda llegar
+function presaDe(a){if(a.come==='plantas'||(a.come!=='carne'&&a.car!=='agresivo')||a.medio==='agua')return null;return vivosA().filter(x=>x!==a&&x.especie!==a.especie&&x.cm[0]<=a.cm[0]*.65&&x.fuerza<=a.fuerza&&x.medio==='tierra'&&!x.oculto&&(a.medio==='aire'||llega(casA(x),casA(a)))).sort((p,q)=>Math.hypot(p.x-a.x,p.y-a.y)-Math.hypot(q.x-a.x,q.y-a.y))[0]||null}
 function empezar(a,h,meta){a.hace=h;a.meta=meta||null;a.comiendo=0;a.haciendo=0;a.path=[];a.llegar=0;a.hasta=S.min+3;const de=casA(a);let fin=null;
  if(h!=='quieto'&&h!=='huir')a.oculto=null;
  if(a.medio==='aire'&&h!=='dormir'&&h!=='irse')a.zDest=h==='quieto'&&Math.random()<.5?0:50+Math.random()*60;
  switch(h){
-  case'huir':{const chico=(a.cm[0]<=90||a.cuerpo==='serpiente')&&a.cuerpo!=='ave'&&a.medio==='tierra';
+  case'huir':{const L0=focos(),hf=L0.length&&distFuego(a.x,a.y,L0)<6;if(hf){if(a.medio==='aire'){fin=azar([[0,2],[GW-1,2],[0,GH-1],[GW-1,GH-1]].sort((p,q)=>distFuego(q[0],q[1],L0)-distFuego(p[0],p[1],L0)).slice(0,1));a.zDest=110}else fin=lejosDelFuego(de,L0);a.hasta=S.min+12;break}
+   const chico=(a.cm[0]<=90||a.cuerpo==='serpiente')&&a.cuerpo!=='ave'&&a.medio==='tierra';
    const esc=chico?OBJ.filter(o=>['cama','sillon','escritorio','mesa'].includes(o.id)).map(o=>[o,usoDe(o,de)]).filter(x=>x[1]).sort((p,q)=>Math.hypot(q[1][0]-R.x,q[1][1]-R.y)-Math.hypot(p[1][0]-R.x,p[1][1]-R.y))[0]:null;
    if(esc){fin=esc[1];a.meta=esc[0].id}else if(a.medio==='aire'){fin=[R.x<6?GW-1:0,1+Math.floor(Math.random()*3)];a.zDest=110}
    else{const L=alcanzables(de).sort((p,q)=>Math.hypot(q[0][0]-R.x,q[0][1]-R.y)-Math.hypot(p[0][0]-R.x,p[0][1]-R.y));fin=L.length?L[0][0]:null}
    a.hasta=S.min+12;break}
   case'irse':fin=OBJ.find(o=>o.id==='puerta').u;if(a.medio==='aire')a.zDest=40;break;
-  case'atacar':a.hasta=S.min+15;return;
+  case'atacar':elegirBlanco(a);a.hasta=S.min+15;return;
+  case'cazar':a.hasta=S.min+15;return;
   case'comer':fin=meta.f?usoDe(meta.f,de):itemLoc(meta.i);break;
   case'pedir':case'seguir':fin=cercaDe(R.x,R.y);a.hasta=S.min+4+Math.floor(Math.random()*4);break;
   case'necesidad':{const L=alcanzables(de,8).map(x=>x[0]).filter(([x,y])=>x===0||x===GW-1||y===1||y===GH-1||[[x+1,y],[x-1,y],[x,y+1],[x,y-1]].filter(p=>blocked(...p)).length>=2);fin=azar(L.slice(0,20))||de;break}
@@ -1317,10 +1452,10 @@ function decidirAnimal(a){const g=a.g;if(a.hace==='irse')return;
  if(a.medio==='agua'&&!hasCond('inundacion'))return;
  if(g.miedo>=60&&a.hace!=='huir'){empezar(a,g.miedo>=95?'irse':'huir');return}
  if(g.enojo>=60&&g.miedo<60&&!S.dead&&a.hace!=='atacar'){empezar(a,'atacar');return}
- const sigue={huir:g.miedo>=25||a.path.length>0,atacar:g.enojo>=60&&!S.dead,dormir:g.cansancio>15&&g.miedo<60,comer:!!a.meta&&(a.path.length>0||!!a.comiendo)&&(!a.meta.i||S.items.includes(a.meta.i)),necesidad:a.path.length>0||!!a.haciendo}[a.hace];
+ const sigue={huir:g.miedo>=25||a.path.length>0,atacar:g.enojo>=60&&!!blancoA(a),cazar:S.min<a.hasta&&!!blancoA(a),dormir:g.cansancio>15&&g.miedo<60,comer:!!a.meta&&(a.path.length>0||!!a.comiendo)&&(!a.meta.i||S.items.includes(a.meta.i)),necesidad:a.path.length>0||!!a.haciendo}[a.hace];
  if(sigue!==undefined){if(sigue)return}else if(S.min<a.hasta||a.path.length)return;
  if(a.oculto&&g.miedo>=15)return;
- if(g.hambre>=65){const f=comidaPara(a);if(f){empezar(a,'comer',f);return}if(a.car==='docil'&&!S.dead){empezar(a,'pedir');return}}
+ if(g.hambre>=65){const f=comidaPara(a);if(f){empezar(a,'comer',f);return}const pr=presaDe(a);if(pr){empezar(a,'cazar',{presa:pr.id});log('a',Cap(elA(a))+' persigue '+alA(pr)+'.');return}if(a.car==='docil'&&!S.dead){empezar(a,'pedir');return}}
  if(g.bano>=80&&a.medio!=='agua'){empezar(a,'necesidad');return}
  if(g.cansancio>=75){empezar(a,'dormir');return}
  const r=Math.random();empezar(a,a.car==='docil'&&!S.dead&&r<.35?'seguir':r<.7?'pasear':'quieto')}
@@ -1334,10 +1469,12 @@ function animalesMinuto(){
   if(a.comiendo&&S.min>=a.comiendo)comerAhora(a);
   if(a.haciendo&&S.min>=a.haciendo)dejarMancha(a);
   if(a.espera>S.min)continue;
+  // al agresivo tampoco le gustan las otras personas
+  if(a.car==='agresivo')for(const p of personasVivas())if((p.mk||{}).muerto==null){const e=Math.hypot(a.x-p.x,a.y-p.y);if(e<2.2)g.enojo=Math.min(100,g.enojo+12);if(g.hambre>70&&a.come!=='plantas'&&e<3.5)g.enojo=Math.min(100,g.enojo+25)}
   // al agresivo no le gusta que se le acerquen, y con hambre se pone peor
   const d=Math.hypot(a.x-R.x,a.y-R.y);
   // si no lo alcanza, se cansa de perseguir
-  if(a.hace==='atacar'&&d>2.5)g.enojo=Math.max(0,g.enojo-1);
+  if(a.hace==='atacar'&&!a.obj&&d>2.5)g.enojo=Math.max(0,g.enojo-1);
   if(a.car==='agresivo'&&!S.dead&&!R.bici){if(d<1.6)g.enojo=Math.min(100,g.enojo+10);if(g.hambre>70&&a.come!=='plantas'&&d<3.5)g.enojo=Math.min(100,g.enojo+25)}
   decidirAnimal(a)}}
 function comerAhora(a){const m=a.meta;a.comiendo=0;a.hace='quieto';a.hasta=S.min+2;a.meta=null;
@@ -1354,27 +1491,38 @@ function animalesTick(dt){if(!S.animales||!S.animales.length)return;const now=pe
   if(a.muerto){if(a.z>0)a.z=Math.max(0,a.z-dt*220);continue}
   if(a.espera>S.min||(a.medio==='agua'&&!hasCond('inundacion')))continue;
   // mientras Daniel (o el Director) piensa, el que ataca espera; después de morder retrocede y vuelve
-  if(a.hace==='atacar'&&!S.dead){if(R.think||R.freeze||dirBusy)continue;const d=Math.hypot(a.x-R.x,a.y-R.y),retro=now<(a.retro||0);
-   if(!retro&&d<1.3){a.path=[];a.dir=R.x<a.x?'l':'r';if(now>(a.prox||0)){a.prox=now+1100;animalMuerde(a);retroceder(a,1500)}continue}
-   if(!retro&&(!a.path.length||now>(a.repath||0))){a.repath=now+600;irA(a,cercaDe(R.x,R.y,1)||cercaDe(R.x,R.y),1)}}
+  const vb=a.hace==='atacar'||a.hace==='cazar'?blancoA(a):null;
+  if(!vb&&(a.hace==='atacar'||a.hace==='cazar')&&!S.dead){a.path=[];a.obj=null;a.meta=null;a.hace='quieto';a.hasta=S.min+1;if(a.g.enojo>=60)a.g.enojo=50;continue}
+  if(vb){if(R.think||R.freeze||dirBusy)continue;const d=Math.hypot(a.x-vb.x,a.y-vb.y),retro=now<(a.retro||0);
+   if(!retro&&d<1.3){a.path=[];a.dir=vb.x<a.x?'l':'r';if(now>(a.prox||0)){a.prox=now+1100;if(vb===R)animalMuerde(a);else morderOtro(a,vb);retroceder(a,1500)}continue}
+   if(!retro&&(!a.path.length||now>(a.repath||0))){a.repath=now+600;irA(a,cercaDe(vb.x,vb.y,1)||cercaDe(vb.x,vb.y),1)}}
   if((a.hace==='seguir'||a.hace==='pedir')&&!a.path.length&&Math.hypot(a.x-R.x,a.y-R.y)>2.5&&now>(a.repath||0)){a.repath=now+1500;irA(a,cercaDe(R.x,R.y),1)}
   if(!a.path.length){if(a.llegar&&(a.medio!=='aire'||Math.abs(a.z-(a.zDest||0))<3))llegada(a);continue}
   if(a.medio!=='aire'&&blocked(...a.path[0])){const f=a.path[a.path.length-1];a.path=blocked(...f)?[]:bfs(casA(a),f)||[];if(!a.path.length)continue}
   a.sobre=null;if(a.hace!=='huir')a.oculto=null;
-  const [tx,ty]=a.path[0],dx=tx-a.x,dy=ty-a.y,d=Math.hypot(dx,dy),v=(.35+a.vel*.4)*(a.hace==='atacar'?2.6:['huir','irse'].includes(a.hace)?1.7:1)*(a.medio==='aire'&&a.z>10?1.6:1)*dt;
+  const [tx,ty]=a.path[0],dx=tx-a.x,dy=ty-a.y,d=Math.hypot(dx,dy),v=(.35+a.vel*.4)*(a.hace==='atacar'||a.hace==='cazar'?2.6:['huir','irse'].includes(a.hace)?1.7:1)*(a.medio==='aire'&&a.z>10?1.6:1)*dt;
   if(Math.abs(dx)>.02)a.dir=dx>0?'r':'l';
   if(d<=v){a.x=tx;a.y=ty;a.path.shift()}else{a.x+=dx/d*v;a.y+=dy/d*v}}}
 
 /* ---------- golpes: los que recibe y los que da ---------- */
+// muerde a otra persona o a su presa
+const DANO_M=[0,3,6,9,14,26]; // cuánto lastima según la fuerza
+function morderOtro(a,b){a.muerde=performance.now();const n=DANO_M[a.fuerza]||6;spawnParts(b.x*T+30,b.y*T+OY+10,3+a.fuerza*2,'#b3261e');
+ if(b.especie){b.vida-=Math.max(12,n*2);b.mk.herido=S.min+600;b.espera=0;
+  if(b.vida>0){log('a',Cap(elA(a))+' muerde '+alA(b)+'.');b.g.miedo=80;b.sobre=null;decidirAnimal(b);return}
+  matarAnimal(b,'por '+elA(a));a.g.hambre=Math.max(0,a.g.hambre-60);a.g.bano=Math.min(100,a.g.bano+25);a.hace='quieto';a.meta=null;a.hasta=S.min+3;
+  if(b.cm[0]<=50){S.animales=S.animales.filter(x=>x!==b);log('a',Cap(elA(a))+' se come '+alA(b)+'.');renderItems()}return}
+ marcaCuerpo(b,'herido',600);if(a.fuerza>=4)marcaCuerpo(b,'sangre',360);log('a',Cap(elA(a))+' ataca a '+b.nombre+'.');a.g.enojo=Math.max(0,a.g.enojo-12);
+ S.heard.push('¡'+Cap(elA(a))+' está atacando a '+b.nombre+'!');R.pending=true;danarPersona(b,n,'por '+elA(a));if(b.mk.muerto==null){b.huir=1;b.path=[]}}
 // se aleja un par de pasos antes de volver a atacar
-function retroceder(a,ms){if(a.hace!=='atacar')return;a.retro=performance.now()+ms;irA(a,(azar(alcanzables(casA(a),3).filter(([p])=>Math.hypot(p[0]-R.x,p[1]-R.y)>=1.9))||[null])[0],1)}
+function retroceder(a,ms){if(a.hace!=='atacar'||a.obj)return;a.retro=performance.now()+ms;irA(a,(azar(alcanzables(casA(a),3).filter(([p])=>Math.hypot(p[0]-R.x,p[1]-R.y)>=1.9))||[null])[0],1)}
 function animalMuerde(a){a.mordidas=(S.min-(a.ultMordida||-999)>60?0:a.mordidas||0)+1;a.ultMordida=S.min;a.muerde=performance.now();
  const f=a.fuerza;S.needs.animo=Math.max(0,S.needs.animo-(2+f*2));S.needs.energia=Math.max(0,S.needs.energia-f*1.5);ponerMarca('yo','herido');if(f>=4)ponerMarca('yo','sangre');
  R.hitShake=performance.now()+80+f*30;spawnParts(R.x*T+30,R.y*T+OY+10,3+f*2,'#b3261e');a.g.enojo=Math.max(0,a.g.enojo-(f>=4?6:12));
  if(a.mordidas===1){log('a',Cap(elA(a))+' ataca a Daniel.');S.heard.push('¡'+Cap(elA(a))+' te está atacando! Te '+(a.fuerza>=4?'dio un zarpazo':'mordió')+'.')}
  else if(a.mordidas%3===0)log('a',Cap(elA(a))+' sigue atacando a Daniel.');
  // solo los más fuertes, y si atacan muchas veces seguidas
- if(f>=5&&a.mordidas>=4&&!S.dead){morir('Lo mató '+elA(a));return}
+ danar(DANO_M[f]||6,'Lo mató '+elA(a),f>=5?0:16);if(S.dead||S.desm)return;
  defenderse(a)}
 function matarAnimal(a,causa){if(a.muerto)return;a.muerto=1;a.hace='muerto';a.path=[];a.oculto=null;if(a.medio==='aire')a.sobre=null;a.mk.muerto=0;
  log('s',Cap(elA(a))+' murió'+(causa?' ('+causa+')':'')+'.');S.heard.push('Ves que '+elA(a)+' se murió'+(causa==='sin agua'?' fuera del agua':'')+'.');R.pending=true;renderItems()}
@@ -1398,10 +1546,10 @@ function gestoAnimal(a,nombre,g,tool){if(!a||a.muerto)return false;
  if(DANO_A[nombre]){atacarAnimal(a,DANO_A[nombre]);return true}
  return false}
 function irseAnimal(a){if(a.muerto){S.animales=S.animales.filter(x=>x!==a);log('s','Se llevaron '+elA(a)+'.');return}a.espera=0;empezar(a,'irse')}
-const ESTA_A={huir:'asustado, escapando',atacar:'¡te está atacando!',comer:'yendo a comer',pedir:'te sigue pidiendo comida',seguir:'te sigue',necesidad:'haciendo sus necesidades',dormir:'durmiendo',pasear:'dando vueltas',quieto:'quieto',irse:'yéndose por la puerta'};
+const ESTA_A={huir:'asustado, escapando',atacar:'¡te está atacando!',cazar:'persiguiendo a su presa',comer:'yendo a comer',pedir:'te sigue pidiendo comida',seguir:'te sigue',necesidad:'haciendo sus necesidades',dormir:'durmiendo',pasear:'dando vueltas',quieto:'quieto',irse:'yéndose por la puerta'};
 function estadoA(a){if(a.muerto)return'muerto'+(a.mk.podrido!=null?' y pudriéndose':'')+', '+dondeA(a);
  if(a.medio==='agua'&&!hasCond('inundacion'))return'fuera del agua, sacudiéndose en el piso: se está ahogando';
- return(a.comiendo?'comiendo':a.hace==='dormir'&&a.path.length?'buscando dónde dormir':ESTA_A[a.hace]||'quieto')+(a.medio==='aire'&&a.z>8?', volando':', '+dondeA(a))+(a.mk.herido!=null?', lastimado':'')}
+ return(a.comiendo?'comiendo':a.hace==='dormir'&&a.path.length?'buscando dónde dormir':a.hace==='atacar'&&a.obj?'atacando a otra persona':ESTA_A[a.hace]||'quieto')+(a.medio==='aire'&&a.z>8?', volando':', '+dondeA(a))+(a.mk.herido!=null?', lastimado':'')}
 // cómo los ve Daniel (o el Director)
 function animalesTexto(){const L=S.animales||[];if(!L.length)return'';
  return L.map(a=>{const d=Math.round(Math.hypot(a.x-R.x,a.y-R.y));return a.nombre+(a.nombre!==a.especie?' ('+a.especie+')':'')+': '+(a.muerto?'':CAR_N[a.car]+', ')+estadoA(a)+(a.muerto?'':', a '+d+(d===1?' paso':' pasos')+' de Daniel')}).join('; ')}
@@ -1412,7 +1560,7 @@ function puntoAnimal(a){
  if(a.oculto){const o=OBJ.find(o=>o.id===a.oculto);if(o){const c=cajaDe(o);return[c.X+c.W/2,c.b-4,c.b-1]}}
  const [c,b]=pies(a.x,a.y);return[c,b-4,b-4]}
 function dibujarAnimal(a,t){let [c,b]=puntoAnimal(a);const L=Math.max(4,a.cm[0]),H=Math.max(2,Math.round(a.cm[1]/2)),m=a.dir==='l'?-1:1,mov=a.path.length>0&&!(a.espera>S.min),
-  vuela=a.medio==='aire'&&a.z>2&&!a.muerto,ph=Math.floor(t/(vuela?110:['huir','atacar','irse'].includes(a.hace)?90:170))%2,sinAgua=a.medio==='agua'&&!hasCond('inundacion')&&!a.muerto;
+  vuela=a.medio==='aire'&&a.z>2&&!a.muerto,ph=Math.floor(t/(vuela?110:['huir','atacar','cazar','irse'].includes(a.hace)?90:170))%2,sinAgua=a.medio==='agua'&&!hasCond('inundacion')&&!a.muerto;
  const pose=a.muerto?'muerto':a.hace==='dormir'&&!mov?'echado':a.comiendo?'come':performance.now()-(a.muerde||0)<260?'ataca':mov?'camina':'parado';
  if(a.g.miedo>=60&&!a.muerto&&!mov)c+=Math.floor(t/60)%2?1:-1;
  if(pose==='ataca')c+=m*3;
@@ -1497,7 +1645,7 @@ const ARMAS_D=[[/pistola|revolver|escopeta|fusil|rifle/,'disparar'],[/machete|cu
 function armaCerca(){for(const [re,g] of ARMAS_D){const L=S.items.filter(i=>re.test(da(i.n))&&!(i.dmg>=2)&&!pesado(i)&&GESTOS[g].arma.test(norm(i.n))).filter(i=>{if(i.where==='inv')return true;const l=itemLoc(i);return l&&llega(l)&&(bfs(tile(),l).length<=5)});
   if(L.length)return[L.find(i=>i.where==='inv')||L[0],g]}
  return null}
-function defenderse(a){if(S.dead||!a||a.muerto)return;const now=performance.now();
+function defenderse(a){if(S.dead||S.desm||!a||a.muerto||a.obj)return;const now=performance.now();
  if(R.def&&now<R.def.prox)return;
  if(R.receta&&R.receta.tg&&R.receta.tg.p===a&&!R.receta.g.caricia&&!R.receta.g.alimenta)return;
  if(R.bici)bajarBici();stopDanielSlides();R.hit=null;const cola=R.cola;cancelarReceta();R.cola=cola||[];R.act=null;R.path=[];S.plan=[];
@@ -1512,7 +1660,7 @@ function escaparDe(a){const L=alcanzables(tile()).filter(([p])=>Math.hypot(p[0]-
  if(!R.def.dijo){R.def.dijo=1;log('a','Escapa '+delA(a)+'.')}renderTop()}
 function defensaTick(){const d=R.def;if(!d)return;const a=d.a,now=performance.now();
  if(S.dead){R.def=null;return}
- const sigue=!a.muerto&&(S.animales||[]).includes(a)&&a.hace==='atacar';
+ const sigue=!a.muerto&&(S.animales||[]).includes(a)&&a.hace==='atacar'&&!a.obj;
  if(!sigue||now-d.t0>60000){if(R.receta)return;R.def=null;R.run=false;if(R.act&&R.act.escapa)R.act=null;if(!S.dead)R.pending=true;return}
  if(R.receta||R.path.length||R.think)return;
  if(Math.hypot(a.x-R.x,a.y-R.y)<2.6)defenderse(a)}
@@ -1561,7 +1709,8 @@ Personajes: Daniel, ${whereAmI()}, ${R.act?actName(R.act).toLowerCase():'sin act
 ${personasVivas().length?'Otras personas en el cuarto: '+personasVivas().map(p=>p.nombre+(p.mk&&p.mk.muerto?' (muerta)':'')).join(', ')+'.\n':''}
 ${(S.animales||[]).length?'Animales: '+animalesTexto()+'.\n':''}${S.dead?'Daniel está MUERTO ('+S.dead.causa+'). No lo hagas actuar ni hablar; solo el creador puede traerlo de vuelta.\n':''}
 Lugar: monoambiente (un solo cuarto). Muebles (id: nombre): ${OBJ.map(o=>o.id+': '+o.n).join(', ')}.
-Comida en la heladera: ${S.porc} porciones${S.pedido?', delivery en camino':''}.
+Comida en la heladera: ${S.porc} porciones${S.pedido?', delivery en camino':S.sinDelivery?', sin delivery':''}.
+Cuerpo de Daniel: ${fraseCuerpo()||'muerto'}
 Objetos: ${S.items.map(i=>i.n+' ('+placeName(i)+(stI(i)?', '+stI(i):'')+(i.dentro&&i.dentro.length?', cerrado, adentro: '+i.dentro.map(x=>x.nombre).join(', '):i.abierto?', abierto y vacío':'')+')').join('; ')||'ninguno además de los muebles'}.
 Situaciones activas: ${S.cond.map(c=>COND[c.t].n).join(', ')||'ninguna'}.
 Muebles con estado especial: ${OBJ.filter(o=>stF(o)).map(o=>o.n+': '+stF(o)).join('; ')||'ninguno'}.
@@ -1574,13 +1723,13 @@ Podés combinar:
 - mensaje: alguien le escribe al celular a Daniel.
 - voz: el creador le habla directo (segunda persona u orden); Daniel la oye en su cabeza.
 - evento: algo que pasa (ruidos, clima, visitas, sismos), como lo percibiría Daniel.
-- efecto: cambio inmediato de necesidades (hambre, energia, higiene, animo, social), entre -30 y 30.
+- efecto: cambio inmediato de necesidades (hambre, energia, higiene, animo, social, salud), entre -30 y 30. Si lo hieren o lo curan: salud.
 - situacion: algo que DURA. Tipos: ${Object.keys(COND).join(', ')}. Con "minutos", "intensidad" 1-3 y, en incendio, "objetivo". El motor aplica la física (temblor tira cosas, sin luz apaga pantallas).
 - terminar: tipos de situación que terminan (ej: ["sin_luz"]).
 - cambios_objetos: [{"objeto":"id o nombre","estado":"${ESTADOS.join('|')}","junto_a":"solo movido"}]. SOLO para lo que cambia por su cuenta (algo amanece movido, se cae solo). Si el creador dice que lo haga Daniel o "que Dani lo mueva", NO uses "movido": mandale una "voz" o un pedido y Daniel lo hace con su propia acción.
 - persona: una persona entra al cuarto (por ahora, una mujer genérica). [{"nombre":"La mujer","lugar":"puerta|cama|sillon|piso"}]. Si el creador dice que entra alguien o quiere que haya una mujer, usala. Su nombre se usa como blanco de una "accion".
 - animal: aparece un animal, real o inventado (perro, oso, delfín, dragón…). [{"especie":"perro","nombre":"solo si tiene nombre propio","caracter":"docil|neutro|agresivo, o vacío para que lo decida la suerte","lugar":"puerta|piso|cama|sillon|id mueble","color":"#rrggbb opcional"}]. Si no es un animal común sumá "cuerpo" (cuadrupedo|ave|serpiente|pez|chato|insecto), "cm":[largo,alto], "medio" (tierra|aire|agua), "come" (carne|plantas|todo) y "fuerza" 1-5. NUNCA lo crees en "objetos": el motor lo hace vivir solo (camina, come, duerme, huye o ataca). Para que se vaya, poné su nombre en "borrar". Para que Daniel lo toque: "accion" con gesto acariciar, alimentar (arma = la comida), echar o golpear, y blanco = su nombre.
-- heladera: cuántas porciones de comida quedan (0 a 12), solo si el creador la llena o la vacía.
+- heladera: cuántas porciones de comida quedan (0 a 12), solo si el creador la llena o la vacía. delivery: "no" si lo corta, "si" si vuelve.
 - hacer: Daniel HACE una ACTIVIDAD de las de la lista (dormir, comer, tomar_mate, ver_tele, ducharse, ir_al_bano, lavarse, mirar_ventana, navegar_internet, descansar, pensar, usar_celular…). [{"actividad":"dormir","objeto":"sillon","duracion":60,"accion_libre":""}]. Usalo SIEMPRE que el creador pida moverse/ir a un lugar/hacer algo que no sea un gesto físico (ej: "andá al sofá y dormite", "ponete a cocinar", "mirá la tele"). NO lo resumas como "evento": si solo ponés "evento", el mundo dice que pasó pero Daniel no se mueve. Para tomar o dejar un objeto sumá "agarrar" o "soltar" con su nombre (ej: "que agarre la guitarra y toque" → {"actividad":"accion_libre","accion_libre":"tocar la guitarra","agarrar":"guitarra"}).
 - accion: Daniel HACE algo físico sobre una cosa o alguien (puede ser un mueble, un objeto o una persona por su nombre). Gestos: acariciar, alimentar, echar (a un animal), lanzar (arma = lo que tira, blanco = contra qué), abrir (cofre, caja…), apuñalar, cortar, golpear, romper, disparar, quemar, verter, beber, drogar, abrazar, besar, comer, fumar, coger. [{"gesto":"","arma":"nombre de lo que usa","blanco":"nombre o id"}]. El motor arma la secuencia sola (busca el arma, la agarra, se acerca, hace el gesto y deja la marca). Usalo cuando el creador pide que Daniel actúe (ej: "que clave el cuchillo en la cama"). Si el arma no está en el inventario ni en el cuarto, CREALA en "objetos" en la misma respuesta (ej: {"nombre":"cuchillo de cocina","lugar":"inventario"}), porque sin arma la acción no arranca y el mundo quedaría mintiendo.
 Criterios: objeto sin lugar → donde tenga sentido según lo que es ("inventario" solo si Daniel lo lleva); "lo_nota" true si está a la vista; mensaje sin remitente → "un número desconocido"; nunca contradigas lo ya pasado, adaptalo.
@@ -1648,7 +1797,7 @@ async function runDirector(text,force){
   S.hist=[...(S.hist||[]),he].slice(-12);if(lastDir)lastDir.hist=he;save()}
  catch(e){dirShow('w','El Director no pudo interpretarlo ('+e.message+'). Probá de nuevo o escribilo distinto.');log('s','Director: error, '+e.message)}
  finally{dirBusy=false;$('send').disabled=false}}
-const DIR_CAMPOS=['objetos','borrar','mensaje','voz','evento','muerte','efecto','situacion','terminar','cambios_objetos','persona','animal','hacer','accion','opciones'];
+const DIR_CAMPOS=['objetos','borrar','mensaje','voz','evento','muerte','efecto','situacion','terminar','cambios_objetos','persona','animal','hacer','accion','opciones','delivery'];
 const dirSirve=o=>(o.heladera!=null&&o.heladera!=='')||DIR_CAMPOS.some(k=>lleno(o[k]));
 function askUser(o){const q=el('div');q.append(el('b','El Director pregunta: '),el('span',String(o.pregunta||'¿Cómo lo interpreto?')));
  const row=el('div',null,'row');
@@ -1670,6 +1819,8 @@ function revivir(){
  else{const c=leerCopias().reciente;
   if(c&&c.s&&c.min<=S.min){ponerPartida(c.s);log('s','Volviste atrás, a '+c.t+': '+causa+' no pasó.')}
   else{delete S.dead;lastDir=null;S.needs.energia=Math.max(25,S.needs.energia);S.needs.animo=Math.max(20,S.needs.animo);log('s','Volviste atrás: Daniel está vivo.')}}
+ // que no se vuelva a morir de lo mismo apenas revive
+ S.salud=Math.max(60,S.salud);S.etapa=etapaDe(S.salud);S.desm=0;S.desmP=0;S.inst=0;for(const k of ['hambre','energia'])S.needs[k]=Math.max(25,S.needs[k]);
  // el que lo atacaba se calma, si no lo mata de nuevo apenas revive
  R.def=null;for(const a of vivosA()){a.mordidas=0;a.ultMordida=-999;if(a.hace==='atacar'||a.g.enojo>=30){a.g.enojo=0;empezar(a,'pasear')}}
  const d=$('dead');if(d){d.hidden=true;d.classList.remove('on')}
@@ -1682,7 +1833,7 @@ function ordenDe(x){
   const t=da(libre),i=S.items.find(i=>i.where!=='inv'&&da(i.n).length>2&&t.includes(da(i.n)));if(i)ag=i.n}
  return{actividad:conocida?x.actividad:'accion_libre',objeto:x.objeto,duracion:x.duracion||(ag&&!libre?3:30),accion_libre:libre,agarrar:ag,soltar:x.soltar||''}}
 function applyDirector(o){
- const rec={porc:S.porc,pedido:S.pedido,personas:[],echados:[],created:[],removed:[],heard:[],efecto:{},resumen:String(o.resumen||'Hecho').slice(0,200),snap:{animales:JSON.parse(JSON.stringify(S.animales||[])),fst:JSON.parse(JSON.stringify(S.fst)),cond:JSON.parse(JSON.stringify(S.cond)),furn:JSON.parse(JSON.stringify(S.furn)),items:S.items.map(i=>({id:i.id,rot:i.rot,dmg:i.dmg,wet:i.wet,fire:i.fire,off:i.off,on:i.on,sx:i.sx,sy:i.sy,x:i.x,y:i.y,where:i.where,dentro:i.dentro,abierto:i.abierto}))}},notes=[];
+ const rec={salud:S.salud,sinDelivery:S.sinDelivery,porc:S.porc,pedido:S.pedido,personas:[],echados:[],created:[],removed:[],heard:[],efecto:{},resumen:String(o.resumen||'Hecho').slice(0,200),snap:{animales:JSON.parse(JSON.stringify(S.animales||[])),fst:JSON.parse(JSON.stringify(S.fst)),cond:JSON.parse(JSON.stringify(S.cond)),furn:JSON.parse(JSON.stringify(S.furn)),items:S.items.map(i=>({id:i.id,rot:i.rot,dmg:i.dmg,wet:i.wet,fire:i.fire,off:i.off,on:i.on,sx:i.sx,sy:i.sy,x:i.x,y:i.y,where:i.where,dentro:i.dentro,abierto:i.abierto}))}},notes=[];
  for(const n of (Array.isArray(o.borrar)?o.borrar:[])){const an=buscarAnimal(n),i=an&&(da(an.nombre)===da(n)||an.especie===especieDe(n))?null:findItem(n);if(an&&!i){rec.echados.push(an.id);irseAnimal(an)}if(i){S.items=S.items.filter(z=>z!==i);rec.removed.push(JSON.parse(JSON.stringify(i)));log('s','Desaparece: '+i.n)}}
  for(const c of lista(o.objetos).slice(0,5)){const it=createItem(Object.assign({},c,{noDraw:false}));if(it){rec.created.push(it.id);
   if(c.lo_nota!==false)notes.push(it.where==='inv'?`Te das cuenta de que tenés encima: ${it.n}${it.d?' ('+it.d+')':''}.`:`Notás algo nuevo: ${it.n}${it.d?' ('+it.d+')':''}, ${placeName(it)}.`)}}
@@ -1706,6 +1857,8 @@ function applyDirector(o){
  if(miraTg){if(miraTg.f)faceObj(miraTg.f.id,7000);else faceAt(miraTg.i.x,miraTg.i.y,7000)}
  if(phys.length)notes.push('Ves que: '+uniq(phys).slice(0,6).join('; ')+'.');
  if(o.efecto&&typeof o.efecto==='object')for(const k in o.efecto)if(k in S.needs){const v=Math.max(-30,Math.min(30,Number(o.efecto[k])||0));if(v){S.needs[k]=Math.max(0,Math.min(100,S.needs[k]+v));rec.efecto[k]=v}}
+ if(o.efecto&&Number(o.efecto.salud)){const v=Number(o.efecto.salud);if(v<0)danar(Math.min(60,-v),'Lo que pasó fue demasiado');else curar(Math.min(100,v))}
+ if(/^(no|cort|si|vuel)/.test(da(o.delivery))){S.sinDelivery=/^(no|cort)/.test(da(o.delivery))?1:0;if(S.sinDelivery)S.pedido=null;notes.push(S.sinDelivery?'El delivery dejó de funcionar.':'El delivery volvió a funcionar.')}
  if(o.heladera!=null&&o.heladera!==''&&Number.isFinite(+o.heladera)){S.porc=Math.max(0,Math.min(PORC_MAX,Math.round(+o.heladera)));if(S.porc>2)S.pedido=null;notes.push(S.porc?'La heladera ahora tiene comida ('+S.porc+' porciones).':'La heladera quedó vacía.')}
  if(String(o.muerte||'').trim()&&!S.dead){morir(String(o.muerte).trim());rec.mato=1}
  if(notes.length){const add=notes.filter(n=>!S.heard.includes(n));if(add.length){S.heard.push(...add);rec.heard=add.slice();interrupt()}else rec.heard=[]}
@@ -1722,7 +1875,7 @@ function applyDirector(o){
 function undoDirector(){const rec=lastDir;if(!rec)return;lastDir=null;R.orden=[];cancelarReceta();if(rec.hist)S.hist=(S.hist||[]).filter(x=>x!==rec.hist);
  if(S.dead){delete S.dead;const dd=$('dead');if(dd){dd.hidden=true;dd.classList.remove('on')}setPause(false)}
  S.items=S.items.filter(i=>!rec.created.includes(i.id));
- S.porc=rec.porc;S.pedido=rec.pedido;
+ S.porc=rec.porc;S.pedido=rec.pedido;S.sinDelivery=rec.sinDelivery;if(S.salud<rec.salud){S.salud=rec.salud;S.etapa=etapaDe(S.salud);if(S.desm&&S.etapa<3){S.desm=0;R.act=null}}
  for(const p of S.personas||[])if(rec.personas.includes(p.id))p.presente=0;
  for(const id of rec.echados){const v=rec.snap.animales.find(a=>a.id===id);if(v)S.animales=[...(S.animales||[]).filter(a=>a.id!==id),v]}
  if(rec.animales)S.animales=(S.animales||[]).filter(a=>!rec.animales.includes(a.id));
@@ -2020,17 +2173,18 @@ function drawGuy(t,l){
  if(l.modo==='cama'){const s=b-110;P(L.piel,c-11,s+10,22,21);P(L.pelo,c-13,s+4,26,10);P(L.pelo,c-13,s+10,3,12);P(L.pelo,c+10,s+10,3,12);if(a.name==='dormir'){P('#6b4a35',c-7,s+20,5,1);P('#6b4a35',c+3,s+20,5,1);zz(c+18,s+2,t)}else for(const x of [-7,4]){P('#fff',c+x,s+18,4,4);P('#1b1b1b',c+x+1,s+18,3,4)}P('#b5675a',c-2,s+26,5,1);P(L.ropa,c-19,s+32,38,18);
   O('#b0443a',c-23,s+56,46,124);O('#d95f53',c-23,s+54,44,122);P('#d95f53',c-20,s+56,38,40);P('#e98075',c-24,s+50,48,12);toque('Daniel',a.name==='dormir'?'durmiendo':'acostado',[c-22,s,44,180]);return}
 if(l.modo==='oculto'){const f=cajaDe(a.hide);if(a.hide.id==='ducha')cortina(f.X+2,f.W-4,f.b);const y=a.hide.id==='ducha'?f.b-89:a.hide.id==='cama'?f.b-14:a.hide.id==='mesa'||a.hide.id==='escritorio'?f.b-16:f.Y-8,ab=Math.floor(t/1800)%6!==0;P(L.pelo,c-13,y-8,26,9);P(L.piel,c-11,y,22,9);if(ab){P('#1b1b1b',c-7,y+3,3,4);P('#1b1b1b',c+4,y+3,3,4)}toque('Daniel','escondido',[c-14,y-10,28,20]);return}
- if(l.modo==='echado'||pose==='acostarse'){if(l.modo!=='echado')[c,b]=centroAcostado(R.x,R.y);acostada(L,c,b);if(a&&a.name==='dormir')zz(c-60,b-44,t);toque('Daniel','170 cm de alto',[c-85,b-42,170,46]);return}
+ if(l.modo==='echado'||pose==='acostarse'){if(l.modo!=='echado')[c,b]=centroAcostado(R.x,R.y);acostada(L,c,b);if(a&&a.name==='dormir')zz(c-60,b-44,t);if(S.desm)for(let k=0;k<3;k++){const g=t/420+k*2.09;P('#ffd84a',c-68+Math.round(Math.cos(g)*15),b-46+Math.round(Math.sin(g)*4),4,4)}toque('Daniel',S.desm?'desmayado':'170 cm de alto',[c-85,b-42,170,46]);return}
  if(l.modo==='sentado')pose='sentado';
  const j=juntos();if(j){const q=pies(j.x,j.y);const g=27*ladoJ(j);figura(L,q[0]+g,q[1]+1,{dir:g>0?'l':'r',pose:'empujar',t});toque('Daniel','170 cm de alto',[q[0]+g-23,q[1]-90,46,92]);return}
  const walk=!here,ph=Math.floor(t/(R.run&&walk?75:140))%2;
- if(mk.borracho)c+=Math.round(Math.sin(t/260)*4);if(mk.drogado)c+=Math.round(Math.sin(t/520)*5);
+ if(S.etapa>=2)c+=Math.round(Math.sin(t/330)*3);if(mk.borracho)c+=Math.round(Math.sin(t/260)*4);if(mk.drogado)c+=Math.round(Math.sin(t/520)*5);
  if(pose==='temblar')c+=Math.floor(t/45)%2?2:-2;if(pose==='bailar')c+=Math.round(Math.sin(t/140)*8);
  const s=figura(L,c,b,{dir:l.modo&&l.dir||R.dir,pose,walk,ph,t});
  if(l.modo==='ducha'){const f=cajaDe(a.obj);for(let k=0;k<4;k++)P('rgba(240,245,250,.55)',c-22+k*13,s-6-((Math.floor(t/70)+k*9)%26),8,8);cortina(f.X+2,f.W-4,f.b);toque('Daniel','en la ducha',[c-15,s-6,30,30]);return}
  if(l.modo==='sentado'&&l.silla)sillaAtras(c,b,...SILLA[l.silla]);
- if(mk.borracho||mk.drogado||mk.herido||mk.sangre)drawMarks(mk,c-16,s+24,32,44,7);
+ if(mk.borracho||mk.drogado||mk.herido||mk.sangre||mk.quemadura)drawMarks(mk,c-16,s+24,32,44,7);
  enMano(t,c,s);
+ if(S.etapa>=2)for(let k=0;k<3;k++){const g=t/420+k*2.09;P('#ffd84a',c+Math.round(Math.cos(g)*17)-2,s-7+Math.round(Math.sin(g)*4),4,4)}
  if(R.think){cx.fillStyle='#fff';cx.font='14px "Press Start 2P",monospace';cx.fillText('...',c-20,s-10)}
  toque('Daniel','170 cm de alto',[c-23,s-6,46,b-s+8])}
 
@@ -2078,14 +2232,14 @@ function mostrar(d){
  if(R.bubT){const b=$('bub');b.style.left=Math.min(70,Math.max(30,(d.x-CAM.x)*CAM.z/VW*100))+'%';b.style.top=Math.min(96,Math.max((b.offsetHeight+6)/r.height*100,(d.y-96-CAM.y)*CAM.z/VH*100))+'%'}}
 
 // COPIAS — Copias de la partida: una por día, una reciente para volver de la muerte, y en un archivo. La API key NUNCA se guarda en una copia.
-const COPIAS_K='minimundo1.copias',CONEXION=['key','base','model','reason','r20'],PROPIO=['spd','zoom','tok','uso'];
+const COPIAS_K='minimundo1.copias',CONEXION=['key','base','model','reason','r20'],PROPIO=['spd','zoom','tok','uso','barras'];
 function leerCopias(){try{const c=JSON.parse(localStorage.getItem(COPIAS_K)||'null');if(c&&Array.isArray(c.dias))return c}catch(e){}return{dias:[],reciente:null,antes:null}}
 function guardarCopias(c){try{localStorage.setItem(COPIAS_K,JSON.stringify(c))}catch(e){c.dias=c.dias.slice(-1);c.antes=null;try{localStorage.setItem(COPIAS_K,JSON.stringify(c))}catch(_){log('s','No hay lugar en el navegador para la copia de la partida.')}}}
 // la partida sin la conexión (ni la key, ni el servidor)
 function sinConexion(){const o=JSON.parse(JSON.stringify(S));for(const k of CONEXION)delete o[k];o.pos=tile();o.heard=[];return o}
 const copiaDe=()=>({t:clock(),min:S.min,s:sinConexion()});
 // una por día (las últimas 3) y una cada hora de juego, solo cuando está todo tranquilo
-function copiaMinuto(){if(S.dead||R.def||S.cond.length||vivosA().some(a=>a.hace==='atacar'||a.g.enojo>=60))return;
+function copiaMinuto(){if(S.dead||S.desm||S.etapa===3||R.def||S.cond.length||vivosA().some(a=>a.hace==='atacar'||a.g.enojo>=60))return;
  const nuevoDia=S.copiaDia!==day();if(!nuevoDia&&S.min-(R.copiaMin==null?-999:R.copiaMin)<60)return;
  S.copiaDia=day();R.copiaMin=S.min;const c=leerCopias(),x=copiaDe();c.reciente=x;if(nuevoDia)c.dias=[...c.dias,x].slice(-3);guardarCopias(c);if(nuevoDia)renderCopias()}
 // revisa que un archivo sea una partida de verdad y deja solo lo que el juego entiende
@@ -2135,9 +2289,10 @@ function bubble(text,kind,who){const b=$('bub'),msg=kind==='msg',think=kind===tr
 function renderTop(){
  $('clock').textContent=clock();
  const cc=$('conds');cc.innerHTML='';for(const c of S.cond){const ch=document.createElement('span');ch.className='chip';ch.textContent=COND[c.t].n+(COND[c.t].m?' · '+c.left+' min':'');cc.append(ch)}
- $('needs').innerHTML=Object.keys(S.needs).map(k=>{const v=Math.round(S.needs[k]);return`<div class="need"><span>${NL[k]}</span><div class="bar"><i class="${v<25?'low':''}" style="width:${v}%"></i></div></div>`}).join('');
- const doing=S.dead?'murió':nocheRapida()?'Durmiendo · la noche pasa rápido':(R.think?'Pensando… '+Math.max(0,Math.round((performance.now()-R.last)/1000))+' s':R.act?(R.path.length?'Yendo a '+actName(R.act).toLowerCase():actName(R.act)+' · quedan '+R.act.left+' min'):'Por decidir');
- $('now').innerHTML='';const b=document.createElement('b');b.textContent='Daniel';$('now').append(b,' · '+doing+(S.dead?'':' · se siente '+R.emo)+(S.plan.length?' · Después: '+S.plan.map(p=>p.accion_libre||label(String(p.actividad||''))).join(' → '):''));
+ $('sint').textContent=fraseCuerpo();$('sint').className='sint'+(S.etapa>=2||S.desm?' mal':'');$('needs').hidden=!S.barras;
+ if(S.barras)$('needs').innerHTML=Object.keys(S.needs).map(k=>{const v=Math.round(S.needs[k]);return`<div class="need"><span>${NL[k]}</span><div class="bar"><i class="${v<25?'low':''}" style="width:${v}%"></i></div></div>`}).join('');
+ const doing=S.dead?'murió':S.desm?'Desmayado':nocheRapida()?'Durmiendo · la noche pasa rápido':(R.think?'Pensando… '+Math.max(0,Math.round((performance.now()-R.last)/1000))+' s':R.act?(R.path.length?'Yendo a '+actName(R.act).toLowerCase():actName(R.act)+' · quedan '+R.act.left+' min'):'Por decidir');
+ $('now').innerHTML='';const b=document.createElement('b');b.textContent='Daniel';$('now').append(b,' · '+doing+(S.dead||S.desm?'':' · '+R.emo)+(S.plan.length?' · Después: '+S.plan.map(p=>p.accion_libre||label(String(p.actividad||''))).join(' → '):''));
   $('usage').textContent=`${S.tok.calls} decisiones con IA · ${S.tok.dir||0} intervenciones del Director · ${S.tok.auto||0} automáticas sin IA · ${S.tok.in.toLocaleString('es-AR')} tokens de entrada · ${S.tok.out.toLocaleString('es-AR')} de salida · build ${BUILD}`+(S.uso&&S.uso.n?` — Con este modelo y modo: ${S.uso.n} llamadas · por respuesta ~${Math.round(S.uso.in/S.uso.n)} leídos y ~${Math.round(S.uso.out/S.uso.n)} escritos · ${(S.uso.ms/S.uso.n/1000).toFixed(1)} s · ${Math.round(100*S.uso.cache/Math.max(1,S.uso.in))}% de lo leído con descuento`:'')}
 function renderItems(){
  const row=i=>{const d=document.createElement('div');d.className='it';const c=icono(i,56);
@@ -2171,7 +2326,7 @@ document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',
  document.querySelectorAll('.tab').forEach(x=>x.hidden=x.id!=='t-'+b.dataset.t)}));
 $('send').addEventListener('click',()=>{const t=$('txt').value;if(!t.trim()||dirBusy)return;$('txt').value='';runDirector(t)});
 $('txt').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('send').click()}});
-const QUICK=[['Temblor',{resumen:'Temblor fuerte.',evento:'Empieza a temblar fuerte, todo se sacude.',situacion:{tipo:'temblor',intensidad:2}}],['Se corta la luz',{resumen:'Corte de luz.',evento:'Se corta la luz de golpe.',situacion:{tipo:'sin_luz'}}],['Vuelve la luz',{resumen:'Vuelve la luz.',evento:'Vuelve la luz.',terminar:['sin_luz']}],['Tormenta',{resumen:'Tormenta fuerte.',evento:'Se larga una tormenta fuerte con truenos.',situacion:{tipo:'tormenta'}}],['Golpean la puerta',{resumen:'Golpean la puerta.',evento:'Alguien golpea la puerta con fuerza.',situacion:{tipo:'golpes_puerta'}}],['Suena el timbre',{resumen:'Suena el timbre.',evento:'Suena el timbre.'}]];
+const QUICK=[['Temblor',{resumen:'Temblor fuerte.',evento:'Empieza a temblar fuerte, todo se sacude.',situacion:{tipo:'temblor',intensidad:2}}],['Se corta la luz',{resumen:'Corte de luz.',evento:'Se corta la luz de golpe.',situacion:{tipo:'sin_luz'}}],['Vuelve la luz',{resumen:'Vuelve la luz.',evento:'Vuelve la luz.',terminar:['sin_luz']}],['Tormenta',{resumen:'Tormenta fuerte.',evento:'Se larga una tormenta fuerte con truenos.',situacion:{tipo:'tormenta'}}],['Golpean la puerta',{resumen:'Golpean la puerta.',evento:'Alguien golpea la puerta con fuerza.',situacion:{tipo:'golpes_puerta'}}],['Suena el timbre',{resumen:'Suena el timbre.',evento:'Suena el timbre.'}],['Se prende fuego el sillón',{resumen:'Incendio en el sillón.',evento:'El sillón se prende fuego.',situacion:{tipo:'incendio',objetivo:'sillon'}}],['Sin comida ni delivery',{resumen:'Heladera vacía y sin delivery.',heladera:0,delivery:'no'}],['Vuelven la comida y el delivery',{resumen:'Heladera llena y delivery de vuelta.',heladera:8,delivery:'si'}]];
 $('quick').innerHTML='';
 for(const [q,o] of QUICK){const b=document.createElement('button');b.textContent=q;b.addEventListener('click',()=>{log('u','Vos: '+q);applyDirector(JSON.parse(JSON.stringify(o)))});$('quick').append(b)}
 $('key').value=S.key;$('reason').value=S.reason||'auto';$('model').value=S.model;$('base').value=S.base;
@@ -2223,9 +2378,9 @@ pan.addEventListener('wheel',e=>{if(!e.ctrlKey&&CAM.z<=1&&e.deltaY>0)return;e.pr
   const L=R.toques.filter(s=>fuera(s)<=(ar(s)<2500?12*k:0)).sort((a,b)=>(ar(a)<2500&&ar(b)<2500?fuera(a)-fuera(b):0)||ar(a)-ar(b));elegir(L[0]||null)};
  pan.addEventListener('pointerup',fin);pan.addEventListener('pointercancel',fin)}
 let armed=0;
-function resetWorld(){
+function resetWorld(){const ba=S.barras;
  if(S.min>510)guardarAntes();{const c=leerCopias();if(c.reciente){c.reciente=null;guardarCopias(c)}}
- const k=S.key,p=S.persona,m=S.model,u=S.base,rz=S.reason;const zo=S.zoom;S=fresh();S.reason=rz;if(zo)S.zoom=zo;for(const o of OBJ)placeFurn(o,o.ox,o.oy);sprCache.clear();renderItems();
+ const k=S.key,p=S.persona,m=S.model,u=S.base,rz=S.reason;const zo=S.zoom;S=fresh();S.barras=ba;S.reason=rz;if(zo)S.zoom=zo;for(const o of OBJ)placeFurn(o,o.ox,o.oy);sprCache.clear();renderItems();
  S.key=k;S.persona=p;S.model=m;S.base=u;
  Object.assign(R,{x:3,y:3,path:[],act:null,think:false,pending:false,freeze:false,run:false,emo:'tranquilo',hit:null,receta:null,cola:[],orden:[],parts:[],mira:null,def:null,bici:null,copiaMin:null,gvx:null,gvEx:false});CAM.sigue=true;CAM.lista=false;elegir(null);
  const dd=$('dead');if(dd){dd.hidden=true;dd.classList.remove('on')}
@@ -2241,6 +2396,7 @@ function dumpState(){
  'Servidor: '+S.base+' · modelo: '+S.model+' · '+(S.key?'con API key':'SIN API key (modo demo)'),
  'Daniel: '+whereAmI()+' · '+(R.think?'pensando hace '+Math.round((performance.now()-R.last)/1000)+' s':a?(R.path.length?'yendo a '+a.name:a.name+', quedan '+a.left+' min'):'sin actividad')+' · emoción: '+R.emo,
  'Heladera: '+S.porc+' porciones'+(S.pedido?' · delivery en camino':''),
+ 'Cuerpo: '+(fraseCuerpo()||'muerto')+' · salud '+Math.round(S.salud)+(S.sinDelivery?' · sin delivery':''),
  'Necesidades: '+Object.keys(n).map(k=>NL[k]+' '+Math.round(n[k])).join(', '),
  'Lleva encima: '+(S.items.filter(i=>i.where==='inv').map(i=>i.n+' ['+i.forma+']').join(', ')||'nada'),
  'Objetos en el cuarto: '+(S.items.filter(i=>i.where!=='inv').map(i=>i.n+' ['+i.forma+'] ('+placeName(i)+')').join(', ')||'ninguno'),
@@ -2269,6 +2425,7 @@ for(const i of S.items.slice())if(i.where!=='inv'&&especieDe(i.n,1)){const a=cre
 // v29: lo que se había podrido sin ser comida (una guitarra) vuelve a estar bien
 for(const i of S.items)if(i.pod&&!esComida(i)&&!esCadaver(i)){delete i.pod;if(i.mk)delete i.mk.podrido}
 renderCopias();
+$('barras').checked=!!S.barras;$('barras').addEventListener('change',e=>{S.barras=e.target.checked?1:0;save();renderTop()});
 
 // ARRANQUE — Pone todo en marcha (siempre va último)
 renderItems();renderTop();renderLog();camBotones();
