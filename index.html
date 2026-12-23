@@ -166,7 +166,7 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;border:3px solid va
 const $=id=>document.getElementById(id);
 // 1 píxel = 1 cm. Un casillero mide 60 x 60 cm; la pared, 250 cm de alto (125 px). OY lleva la fila de casilleros al dibujo.
 const T=60,GW=12,GH=12,MIN_GAP=12000,PARED=125,OY=PARED-T,VW=GW*T,VH=GH*T+OY;
-const BUILD='v36 · 22/12';
+const BUILD='v37 · 22/12';
 // cv es el cuarto entero, dibujado aparte; pan es lo que se ve por la cámara
 const mundo=document.createElement('canvas');mundo.width=VW;mundo.height=VH;
 const cv=mundo,cx=cv.getContext('2d'),pan=$('cv'),px=pan.getContext('2d');
@@ -806,8 +806,8 @@ function tickMinute(){
   const fx=a.name==='dormir'&&a.pose==='acostarse'?{energia:.15}:FX[a.name]||{};for(const k in fx)S.needs[k]+=fx[k];a.left--;
   const crit=Object.keys(S.needs).find(k=>S.needs[k]<8&&!(fx[k]>0));
   // solo corta si puede hacer algo al respecto, y no a cada rato
-  if(crit&&a.left>0&&a.src!=='dir'&&!a.desm&&!a.cura&&!a.huyeF&&S.min>=(R.critMin||0)&&(crit!=='hambre'||comidaSuelta()||(S.porc>0&&heladeraSirve()))){R.critMin=S.min+90;S.plan=[];log('s',`Interrumpe ${label(a.name).toLowerCase()}: ${NL[crit].toLowerCase()} muy baja`);a.left=0}
-  if(a.left<=0){if(a.comida)tragar(a.comida);if(a.cura)curarse();else if(a.huella&&a.huella===huella())log('s','Eso todavía no se puede hacer de verdad en el juego: “'+a.desc+'”. No cambió nada.');avanzarMetas(a);R.act=null}}
+  if(crit&&a.left>0&&a.src!=='dir'&&!a.desm&&!a.huyeF&&S.min>=(R.critMin||0)&&(crit!=='hambre'||comidaSuelta()||(S.porc>0&&heladeraSirve()))){R.critMin=S.min+90;S.plan=[];log('s',`Interrumpe ${label(a.name).toLowerCase()}: ${NL[crit].toLowerCase()} muy baja`);a.left=0}
+  if(a.left<=0){if(a.comida)tragar(a.comida);if(a.huella&&a.huella===huella())log('s','Eso todavía no se puede hacer de verdad en el juego: “'+a.desc+'”. No cambió nada.');avanzarMetas(a);R.act=null}}
  for(const k in S.needs)S.needs[k]=Math.max(0,Math.min(100,S.needs[k]));
  cuerpoMinuto();if(!S.dead)sangradoMinuto();
  if(S.dead){save();renderTop();return}
@@ -1214,7 +1214,8 @@ function hitTick(){
 
 // COMIDA — Lo que se come se gasta, la heladera tiene porciones y el delivery las repone
 // comida para personas: chica, y que no sea alimento de animales ni un plato vacío
-function esComida(i){if(i.resto)return false;const n=da(i.n);return /\b(comidas?|carnes?|pan|panes|manzanas?|quesos?|frutas?|yogur(es)?|leche|tortas?|pizzas?|huevos?|sopas?|milanesas?|empanadas?|sandwich(es)?|sanguche|hamburguesas?|papas|galletitas?|galletas?|fideos|arroz|pollo|asado|helado|chocolates?|postre|ensalada|medialunas?|alfajor(es)?|guiso|pescado|bananas?|naranjas?|verduras?|jamon|salame|panchos?|choripan|sushi|tartas?|budin|cereales|bife|zanahorias?|lechuga|tostadas?)\b/.test(n)&&!/\b(alimento|balanceado|caca|cacas|vacio|vacia|sucio|sucia|libro|foto|cuadro|juguete|peluche|cartel|receta)\b/.test(n)&&Math.max(...cmDe(i))<=50}
+const RX_COMIDA=/\b(comidas?|carnes?|pan|panes|manzanas?|quesos?|frutas?|yogur(es)?|leche|tortas?|pizzas?|huevos?|sopas?|milanesas?|empanadas?|sandwich(es)?|sanguche|hamburguesas?|papas|galletitas?|galletas?|fideos|arroz|pollo|asado|helado|chocolates?|postre|ensalada|medialunas?|alfajor(es)?|guiso|pescado|bananas?|naranjas?|verduras?|jamon|salame|panchos?|choripan|sushi|tartas?|budin|cereales|bife|zanahorias?|lechuga|tostadas?)\b/;
+function esComida(i){if(i.resto)return false;if(i.coc)return true;const n=da(i.n);return RX_COMIDA.test(n)&&!/\b(alimento|balanceado|caca|cacas|vacio|vacia|sucio|sucia|libro|foto|cuadro|juguete|peluche|cartel|receta)\b/.test(n)&&Math.max(...cmDe(i))<=50}
 function enHeladera(i){return i.where!=='inv'&&i.on==='heladera'&&(!!i.en||esComida(i))}
 const enfria=()=>!hasCond('sin_luz')&&!(S.fst.heladera||{}).abierta&&usable(OBJ.find(o=>o.id==='heladera'));
 const PORC_MAX=12;
@@ -1330,6 +1331,7 @@ function entenderUna(texto,ctx={}){const t=da(texto).replace(/[“”"¿?¡!]/g,
    const m=[RX_SACARSE,RX_PONERSE,RX_CAMBIA,RX_LAVA,RX_ROMPE].map(re=>re.exec(t)).find(Boolean),D=t.split(/ y |, /);if(m&&!r.quien&&D.length>1&&r.z){const zs=D.map(zonaDicha);if(zs.every(Boolean)&&new Set(zs).size===zs.length)return D.flatMap((d,k)=>{const x=k?m[0]+' '+d:d,q=ordenRopa(x);return q?[Object.assign(q,{texto:x})]:[]})}
    return[r]}}
  {const e=ordenEstado(t);if(e)return[e]}
+ {const L=ordenTarea(t,ctx);if(L)return L}
  let v=verboDe(t,V_LLEVA),toma=0;const w=verboDe(t,V_TOMA);if(!v||w&&w.a.length<v.a.length){if(!w)return[];v=w;toma=1}
  let resto=' '+v.b+' ';const pron=/l[oa]s?$/.test(v.w)&&!/^(sala|cola)$/.test(v.w)&&v.w.length>4||/\b(?:lo|la|los|las)\s+$/.test(v.a);
  const muerto=/\b(cuerpo|cadaver|muert[oa])\b/.test(resto)||!!(serEn(resto)&&serEn(resto).p&&estaMuerto(serEn(resto).p)&&!PARTE_W.some(([re])=>re.test(resto))&&!RX_RESTO.test(resto));
@@ -1352,20 +1354,20 @@ function entenderUna(texto,ctx={}){const t=da(texto).replace(/[“”"¿?¡!]/g,
  return R2}
 // cómo lo diría él: "sacarme la remera", "llevar la botella a la cama"
 function dichoDe(z){if(z.tipo==='ropa')return({sacar:'sacarse ',ponerse:'ponerse ',cambiar:'cambiarse ',lavar:'lavar ',romper:'romper ',vestir:'vestir a '+z.quien+' con ',desvestir:'sacarle a '+z.quien+' '}[z.v]||'sacarse ')+(z.v==='sacar'&&z.zonas&&z.zonas.length>2?'la ropa':z.z==='torso'?'la remera':z.z==='abrigo'?'el abrigo':z.z==='pies'?'el calzado':'eso');
- if(z.tipo==='estado'){const o=oDe(z.id);return({llave:'cerrar con llave ',abrir:'abrir ',cerrar:'cerrar '}[z.e]||z.e+' ')+elM(o)}if(z.tipo==='quedar')return'dejar eso donde está';return(z.dest.inv?'agarrar ':z.dest.pos==='abajo'?'esconder ':'llevar ')+z.frase+(z.dest.txt?' '+z.dest.txt.trim():'')}
+ if(z.tipo==='estado'){const o=oDe(z.id);return({llave:'cerrar con llave ',abrir:'abrir ',cerrar:'cerrar '}[z.e]||z.e+' ')+elM(o)}if(z.tipo==='quedar')return'dejar eso donde está';if(z.tipo==='tarea')return z.texto.replace('agarrar consigo','agarrar').replace(/ banar /,' bañar ');return(z.dest.inv?'agarrar ':z.dest.pos==='abajo'?'esconder ':'llevar ')+z.frase+(z.dest.txt?' '+z.dest.txt.trim():'')}
 const esNombre=(x,ctx)=>{const y=x.replace(/^(?:(?:el|la|los|las|un|una|unos|unas|su|sus|tu|mi)\s+)+/,''),una=y.split(' ')[0];return!!(zonaDicha(una)||muebleDe(una)||RX_RESTO.test(una)||PARTE_W.some(([re])=>re.test(una))||[...S.items.map(i=>i.n),...(ctx.nuevos||[])].some(n=>da(n).split(' ').includes(una))||y!==x&&/^(el|los|las|un|una|unos|unas|su|sus|tu|mi) /.test(x)&&!verboDe(x,/^(?:el|la) [a-z]+ (?:se|lo|la|le) /))};
 // todo el pedido, frase por frase. todo = no quedó nada sin entender
-function entenderTodo(texto,o){const ctx={nuevos:lista(o&&o.objetos).filter(x=>!idMueble(x.lugar)||/^(piso|inv)/.test(idMueble(x.lugar))).map(x=>String(x.nombre||'')).filter(Boolean),ult:''},t=da(texto).replace(/[“”"¿?¡!]/g,' ').replace(/,? y (?:la |lo |que la |que lo )?(?:dej\w*|qued\w*) abiert[oa]/,' abierta').replace(/\s+/g,' ').trim(),TV=x=>V_LLEVA.test(x)||V_TOMA.test(x)||RX_SACARSE.test(x)||RX_PONERSE.test(x)||RX_LAVA.test(x)||RX_ROMPE.test(x)||RX_CAMBIA.test(x)||/\b(abr|cerr|cierr|apag|prend|encend|enciend|tap|trab|llen)[a-z]+\b/.test(x)||/^\s*(se |que |te )?[a-z]+(ate|ete|ite|arse|erse|irse)\b/.test(x);
+function entenderTodo(texto,o){const ctx={nuevos:lista(o&&o.objetos).filter(x=>!idMueble(x.lugar)||/^(piso|inv)/.test(idMueble(x.lugar))).map(x=>String(x.nombre||'')).filter(Boolean),ult:''},t=da(texto).replace(/[“”"¿?¡!]/g,' ').replace(/,? y (?:la |lo |que la |que lo )?(?:dej\w*|qued\w*) abiert[oa]/,' abierta').replace(/\s+/g,' ').trim(),TV=x=>V_LLEVA.test(x)||V_TOMA.test(x)||RX_SACARSE.test(x)||RX_PONERSE.test(x)||RX_LAVA.test(x)||RX_ROMPE.test(x)||RX_CAMBIA.test(x)||/\b(abr|cerr|cierr|apag|prend|encend|enciend|tap|trab|llen)[a-z]+\b/.test(x)||[V_COCINA,V_LIMPIA,V_COME,V_BEBE,...V_ROMPE.map(z=>z[0])].some(re=>suelto(verboDe(x,re)))||/^\s*(se |que |te )?[a-z]+(ate|ete|ite|arse|erse|irse)\b/.test(x);
  const C=[];for(const x of t.split(/\s*(?:[.;]|,?\s+(?:y|e)\s+(?:despues |luego |entonces )?(?:que )?|,\s*(?:despues |luego )?(?:que )?)\s*/).filter(Boolean)){if(C.length&&!TV(x)&&esNombre(x,ctx))C[C.length-1]+=' y '+x;else C.push(x)}
  const L=[],otras=[];let todo=true,pend=null;
- for(const x of C){let r=entenderUna(x,ctx);
+ for(const x of C){ctx.tiene=pend||ctx.tiene;let r=entenderUna(x,ctx);
   if(!r.length&&/ y /.test(x)){// lo que sigue al "y" no era otra cosa para llevar
    const y=entenderUna(x.split(' y ')[0],ctx);if(y.length){r=y;todo=false}}
   if(!r.length){const v=verboDe(x,V_TOMA);if(v&&!pend){const q=v.b.trim().replace(/^(?:(?:el|la|los|las|un|una|su|tu)\s+)+/,'');if(queCosa(q,ctx)){pend=ctx.ult=q;continue}}todo=false;otras.push(x);ctx.dif=1;const p=PARTE_W.find(([re])=>re.test(x)),s=serEn(x);if(p&&s)ctx.ult=p[0].exec(x)[0]+' de '+da(s.n);continue}
   // agarrar algo y en la frase siguiente llevarlo: es una sola orden
   if(r[0].toma&&r[0].dest.inv&&C.indexOf(x)<C.length-1){pend=ctx.ult=r[0].frase;ctx.p=r[0];continue}
-  if(pend){if(ctx.p&&r[0].frase!==pend)L.push(ctx.p);pend=null;ctx.p=null}
-  for(const z of r){if(z.frase)ctx.ult=z.frase;else if(z.tipo==='ropa'&&z.z)ctx.ult=ZONA_N[z.z];L.push(Object.assign(z,{texto:z.texto||x,tras:otras.length?1:0}))}}
+  if(pend){if(ctx.p&&r[0].frase!==pend)L.push(ctx.p);else if(!ctx.p&&r[0].tipo==='tarea'&&!usaCosa(r[0],pend)){const i=itemDicho(da(pend));if(i)L.push(TA('agarrar','agarrar consigo '+i.n,{frase:i.n}))}pend=null;ctx.p=null}
+  for(const z of r){if(z.plato){ctx.nuevos.push(z.plato);(ctx.platos=ctx.platos||[]).push(z.plato)}if(z.frase)ctx.ult=z.frase;else if(z.tipo==='ropa'&&z.z)ctx.ult=ZONA_N[z.z];L.push(Object.assign(z,{texto:z.texto||x,tras:otras.length?1:0}))}}
  if(pend){if(ctx.p)L.push(ctx.p);else todo=false}
  return L.length&&(todo||L.some(z=>!z.que||!z.que.dif))||L.length&&otras.length?{L:L.slice(0,3),todo,resto:otras.join(', y ')}:null}
 // mete lo entendido en la respuesta del director. null = no era para este motor
@@ -1467,16 +1469,16 @@ function empezarObra(a){const tx=String(a.texto||[a.gesto,a.arma,a.blanco?'en '+
  if(!L.length){log('s','No se pudo hacer: “'+tx+'”. No encuentra qué o dónde.');return null}
  const x=L[0];if(L.length>1)R.cola=[...L.slice(1).map(z=>({gesto:'llevar',texto:z.texto})),...(R.cola||[])];
  if(x.tipo==='quedar'){const p=x.que.cuerpo;if(p)p.sacarA=1e12;log('a','Lo deja donde está.');return null}
- if(!manos(S).length){log('s','Daniel no tiene manos para hacer eso.');bubble('¿Con qué manos?',false);return null}
- const r=x.tipo==='ropa'?pasosRopa(x):x.tipo==='estado'?pasosEstado(x):pasosLlevar(x.que,x.dest,x);
+ if(!manos(S).length&&!(x.tipo==='tarea'&&x.v==='gesto')){log('s','Daniel no tiene manos para hacer eso.');bubble('¿Con qué manos?',false);return null}
+ const r=x.tipo==='ropa'?pasosRopa(x):x.tipo==='estado'?pasosEstado(x):x.tipo==='tarea'?pasosTarea(x):pasosLlevar(x.que,x.dest,x);
  return r&&r.L?arrancarObra(r.d,r.L):r}
 function finObra(falla){const r=R.obra;R.obra=null;if(R.act===(r&&r.act))R.act=null;R.path=[];if(falla){log('s',falla);R.cola=[]}save();renderItems();renderTop();while(R.cola&&R.cola.length&&!R.obra&&!R.receta&&!R.arr&&!nuevaAccion(R.cola.shift()));}
 function obraTick(){const r=R.obra;if(!r)return;if(R.act!==r.act||S.dead||S.desm){R.obra=null;return}r.act.left=60;const p=r.pasos[r.i];if(!p){finObra();return}
  const it=r.c.it;r.act.item=it&&it.where==='inv'?it:null;r.act.held=r.act.item?1:0;
  if(!r.en){r.en=1;r.t=0;const d=p.ir?p.ir():0;if(d===null||d&&!llega(d)){finObra('No hay por dónde llegar.');return}if(d)R.path=irDaniel(d);return}
- if(R.path.length)return;if(!r.t){r.t=reloj();const m=p.mira&&p.mira();if(m)turnTo(m[0],m[1]);return}
- if(p.puerta)R.puertaH=reloj();if(reloj()-r.t<p.ms)return;
- const x=p.fn?p.fn(r.c):null;if(R.obra!==r)return;if(typeof x==='string'){finObra(x);return}r.i++;r.en=0;r.t=0;if(r.i>=r.pasos.length)finObra()}
+ if(R.path.length)return;if(!r.t){r.t=reloj();const m=p.mira&&p.mira();if(m)turnTo(m[0],m[1]);if(p.prep)p.prep(r.c);return}
+ if(p.puerta)R.puertaH=reloj();if(reloj()-r.t<p.ms||p.sigue&&p.sigue(r.c))return;
+ const x=p.fn?p.fn(r.c):null;if(R.obra!==r)return;if(p.prep)Object.assign(r.act,{name:'accion_libre',obj:null,pose:'normal',comida:null,limpia:0,plato:p.lleva?1:0});if(typeof x==='string'){finObra(x);return}r.i++;r.en=0;r.t=0;if(r.i>=r.pasos.length)finObra()}
 // cada minuto: la ropa se seca, la lluvia entra por la ventana, la heladera abierta pierde el frío
 function cosasMinuto(){const r=S.ropa;if(r)for(const z in r)if(r[z]&&r[z].wet&&r[z].wet<=S.min)delete r[z].wet;
  const v=S.fst.ventana,h=S.fst.heladera;if(v&&v.abierta&&!v.wet&&(hasCond('lluvia')||hasCond('tormenta'))){v.wet=1;log('s','Entra agua por la ventana abierta.');S.heard.push('Está entrando agua por la ventana, que quedó abierta.');R.pending=true}
@@ -1489,7 +1491,7 @@ function gestoObra(r,k){const p=r.pasos[r.i];if(!p||!r.t)return null;const u=Mat
  if(p.g==='rasga')return{d:u<.5?[5,34]:[17,36],i:u<.5?[-5,34]:[-17,36],boca:'grita',cab:[0,2]};
  if(p.g==='torso'){const y=u<.3?50-u/.3*22:u<.75?28-(u-.3)/.45*36:-8+(u-.75)/.25*50,x=u<.3?12:14;return{i:l?[4,y]:[-x,y],d:l?[8,y]:[x,y],ojos:u>.35&&u<.8?'cerrados':null,cab:[0,u>.35&&u<.8?2:0],mano:1,despues:(c,q)=>{if(u>.28&&u<.86&&p.col){const h=Math.round(20-(u-.28)*50);P(p.col,c-15,q+h,30,15);P(shade(p.col,-16),c-15,q+h+13,30,2);P(shade(p.col,14),c-11,q+h+2,8,9)}}}}
  if(p.g==='frente')return l?{d:[22,33+s*2],i:[20,36],tor:3}:k.fr?{d:[8,43],i:[-8,43]}:{d:[9,8+s*3],i:[-9,8+s*3]};
- return null}
+ return gestoTarea(p,k,u,reloj()-r.t)}
 
 /* ---------- cómo se ven ---------- */
 const RESTOS=new Map();
@@ -1511,6 +1513,198 @@ function estadoMueble(o,f,c,t,e){const {X,Y,W,H,b}=c;
  if(o.id==='ducha'&&f.llena){P('rgba(70,160,220,.62)',X+28,Y+6,W-32,b-Y-16);for(let k=0;k<5;k++)P('rgba(230,248,255,.7)',X+30+((k*23+Math.floor(t/90))%(W-52)),Y+12+k*9,12,1)}
  if(o.id==='lavabo'&&f.llena){O('#5fb4dc',X+6,Y+9,32,29);P('#d6f1fb',X+12+Math.floor(t/300)%5,Y+20,10,1)}
  if(f.tapa){const k=f.tapa.c||'#8a4b6b',[x,y,w,h]=o.id==='tele'?[X+5,b-84,W-10,64]:o.pared||c.pared?[X-4,Y-2,W+8,H+2]:[X-3,Y-5,W+6,Math.min(H-8,104)];P(shade(k,-26),x-2,y+4,w+4,h);P(k,x,y,w,h);P(shade(k,20),x,y,w,3);for(let j=0;j<Math.floor(w/17);j++){P(shade(k,-16),x+9+j*17,y+10+(j%2)*4,2,h-10-(j%2)*4);P(shade(k,12),x+12+j*17,y+8,2,h-14)}for(let j=0;j<w;j+=7)P(j%14?k:shade(k,-26),x+j,y+h,7,j%14?4:2)}}
+
+// TAREAS — Comer, cocinar, limpiar, curar, cuidar animales, romper, arreglar y apagar el fuego: se entienden y se hacen con el mismo motor que lleva y guarda
+/* Una frase pasa a ser {tipo:'tarea', v, texto, ...}. "texto" es la misma orden dicha completa ("comer la carne en la cama"): al hacerla se vuelve a leer con el mundo como esté.
+   Un paso largo tiene además: prep (qué actividad se ve mientras dura), sigue (hasta cuándo) y queda (minutos que faltan) */
+const BEBIDA=/\b(botellas?|vaso|copa|taza|vino|cerveza|birra|fernet|whisky|ron|vodka|gin|ginebra|tequila|licor|champan|sidra|jugo|gaseosa|coca|leche|cafe|te|licuado|agua)\b/,ALCOHOL=/\b(vino|cerveza|birra|fernet|whisky|ron|vodka|gin|ginebra|tequila|licor|champan|sidra)\b/;
+const COMIDA_G=/^(?:(?:algo|comida|cena|almuerzo|desayuno|merienda|lo que haya|lo que sea|lo que quieras|lo que hay|un plato|plato)(?: (?:de|para) comer| rico| rica| caliente| de comida)?|(?:de|para) comer|)$/,FRIO_P=/\b(ensaladas?|sandwich(es)?|sanguches?|yogur|cereal(es)?|helado|licuado)\b/;
+const artic=s=>s.trim().replace(/^(?:(?:a|al|el|la|los|las|un|una|unos|unas|su|sus|tu|tus|mi|mis|ese|esa|esos|esas|este|esta|estos|estas|algo de|un poco de|un pedazo de|un plato de|toda|todo|todos|todas)\s+)+/,'').trim();
+const limpiaF=s=>artic(s.replace(/\b(ahora|ya|por favor|porfa|despues|bien|enter[oa]s?|rapido|tranquil[oa]|de una|con ganas|de nuevo|otra vez|un rato|sol[oa]|tod[oa]s?)\b/g,' ').replace(/\s+/g,' '));
+const TA=(v,texto,q)=>Object.assign({tipo:'tarea',v,texto:texto.replace(/\s+/g,' ').trim()},q);
+// la palabra está entera en la frase, en singular o en plural
+const raizP=w=>w.replace(/(?<=[^aeiou])es$|s$/,''),dicePal=(s,n)=>{const a=s.split(/[^a-z0-9]+/).filter(Boolean).map(raizP);return da(n).split(/[^a-z0-9]+/).filter(w=>w&&!/^(de|del|la|el|con|y)$/.test(w)).map(raizP).filter(w=>a.includes(w)).length};
+const cualItem=(s,ok)=>S.items.filter(i=>!i.porc&&ok(i)).map(i=>[i,dicePal(s,i.n)+(i.where==='inv'?.2:0)+(s.includes(da(i.n))?1:0)]).filter(x=>x[1]>=1).sort((a,b)=>b[1]-a[1]).map(x=>x[0])[0]||null;
+const comidaDicha=s=>cualItem(s,esComida),itemDicho=s=>cualItem(s,i=>!i.resto&&i.forma!=='mancha');
+// un mueble o una cosa. El nombre exacto de una cosa le gana al mueble
+function cosaT(s){s=artic(s);if(!s)return null;const i0=S.items.find(i=>!i.resto&&da(i.n)===s);if(i0)return{i:i0,n:i0.n};const w=s.split(/[^a-z0-9]+/)[0],o=muebleDe(w)||muebleEn(s),i=itemDicho(s);if(i&&(!o||dicePal(w,i.n)))return{i,n:i.n};return o?{f:o,n:elM(o)}:null}
+const vivosDe=(t,ult='')=>{const L=vivosA(),en=s=>{const ws=s.split(/[^a-z]+/);return L.filter(a=>(' '+s+' ').includes(' '+da(a.nombre)+' ')||ws.some(w=>w===da(a.especie)||da(ANIMAL_N[w]||'')===da(a.especie)))};if(/\b(los animales|las mascotas|todos los bichos)\b/.test(t))return L.slice(0,3);const x=en(t);if(x.length)return x.slice(0,1);if(/\b(animal|bicho|mascota)\b/.test(t))return L.slice(0,1);const y=ult&&en(ult);return y&&y.length?y.slice(0,1):[]};
+const genteDe=(t,ult='')=>{const L=personasVivas().filter(p=>!estaMuerto(p)),en=s=>L.find(p=>s.includes(da(p.nombre).replace(/^la /,'')));return en(t)||/\b(ella|chica|señora)\b/.test(t)&&L[0]||ult&&en(ult)||null};
+
+/* ---------- entender ---------- */
+const V_COCINA=/\b(cocin(?:a|e|ar|ate|arse|ese|ala|alo|alas|alos|arla|arlo|ame|ando)|prepar(?:a|e|ar|ate|arse|ese|ala|alo)|fre(?:i|ir|ite|irse|ila|ilo|irla|irlo)|frie|herv(?:i|ir|irse|ila|ilo)|asa(?:r|te|rse|la|lo|rla|rlo)?|horne(?:a|ar|ala|alo)|(?:re)?calent(?:a|ar|ate|arse|ala|alo|arla|arlo)|(?:re)?calient(?:a|e)|hac(?:e|er|ete|erse|ela|elo)|hag(?:a|ase))\b/;
+const V_LIMPIA=/\b(limpi(?:a|e|ar|ala|alo|alas|alos|arla|arlo|ale|arle|ando)|lav(?:a|e|ar|ala|alo|arla|arlo|ale|arle)|barr(?:e|er|a|ela|elo|iendo)|trape(?:a|ar|e|ala)|fregar|freg(?:a|ala)|friegu?[ae]|frot(?:a|ar|ala|alo)|lustr(?:a|ar|ala|alo)|encer(?:a|ar)|desinfect(?:a|ar)|aspir(?:a|ar)|sac(?:a|ar|ale|arle)|saqu(?:e|ele)|quit(?:a|ar|ale|arle)|junt(?:a|ar|e)|levant(?:a|ar|e)|recog(?:e|er)|pas(?:a|ar|e|ale|arle))\b/;
+const SUCIO=/\b(sangre|cacas?|mierda|pis|mugre|suciedad|manchas?|enchastre|necesidades|polvo)\b/;
+const V_COME=/\b(com(?:e|a|er|ete|erse|ase|ela|elo|elas|elos|etela|etelo|etelas|etelos|erla|erlo|erlas|erlos|iendo)|trag(?:a|ate|ar|arse|ala|alo|atela|atelo|arla|arlo)|devor(?:a|e|ar|ate|arse|ala|alo|atela|atelo|arla|arlo)|almorz(?:a|ar)|almuerc(?:e|a)|almuerza|cen(?:a|ar|e)|desayun(?:a|e|ar|ate|arse|ese)|merend(?:a|ar)|meriend(?:a|e)|mord(?:e|er|ela|elo)|muerd(?:e|a)|prob(?:a|ar|ala|alo)|(?:dale|darle|pegale|pegarle) un (?:mordisco|bocado|tarascon))\b/;
+const V_BEBE=/\b(tom(?:a|e|ar|ate|arse|ese|ala|alo|atela|atelo|arla|arlo)|beb(?:e|a|er|ete|erse|ase|ela|elo|etela|etelo|erla|erlo))\b/;
+const V_ROMPE=[[/\b(part(?:i|ir|a|ila|ilo|irla|irlo)|parte(?:la|lo)?)\b/,'partir','partir'],[/\b(romp(?:e|er|a|ela|elo|erla|erlo|iendo)|destro(?:z|c)(?:a|e|ar|ala|alo|arla|arlo)|destru(?:i|ir|ya|ye|ila|ilo|irla|irlo)|revent(?:a|ar|ala|alo|arla|arlo)|revient(?:a|e)|hac(?:e|er|ela|elo|erla|erlo) (?:mierda|pelota|bolsa|bosta|pedazos|trizas|puré|pure|percha))\b/,'romper','romper'],[/\b(quem(?:a|e|ar|ala|alo|arla|arlo)|incendi(?:a|e|ar|ala|alo)|(?:prend|encend|enciend)(?:e|er|a|ele|erle)(?:le)? fuego)\b/,'quemar','quemar'],[/\b(cort(?:a|e|ar|ala|alo|arla|arlo)|taje(?:a|ar|ala|alo)|rasg(?:a|ar|ala|alo))\b/,'cortar','cortar'],[/\b(pate(?:a|e|ar|ala|alo|arla|arlo)|(?:da|dale|dar|darle|mete|metele|pega|pegale) (?:un|una) (?:patada|pina|trompada))\b/,'pegarle','patear'],[/\b(golpe(?:a|e|ar|ala|alo|arla|arlo)|(?:da|dale|dar|darle|mete|metele|pega|pegale|pegar|pegarle) (?:un|una|unos) (?:golpes?|\w+az[oa]s?)|pegale|pegarle)\b/,'golpear','golpear']];
+// "algo que no es para él": para comer, dejá de comer, la cena
+const suelto=v=>v&&/\b(invit|convid|oblig|mand|convenc|ayud|llam)\w*\b.*\b(a|que)\s+$/.test(v.a)?null:v&&!/\b(para|por|de|sin|como|la|una|mi|su|tu)\s+$/.test(v.a)?v:v&&/\b(la)\s+$/.test(v.a)&&!/^(cena|cocina|venda|asa|parte|come|cura)$/.test(v.w)?v:null;
+const sufijo=v=>/l[oa]s?$/.test(v.w)&&v.w.length>5||/\b(?:lo|la|los|las)\s+$/.test(v.a);
+function ordenTarea(t,ctx={}){const v=re=>suelto(verboDe(t,re)),ult=ctx.ult||'',it0=S.items.find(i=>i.id===R.ultCosa);let m;
+ if((m=/^agarrar consigo (.+)$/.exec(t))){const i=itemDicho(m[1]);return i?[TA('agarrar',t,{i,frase:i.n})]:null}
+ /* fuego */
+ if(/\b(fuego|incendio|llamas?)\b/.test(t)&&(v(/\b(apag\w+|extin\w+|sofoc\w+|combat\w+)\b/)||v(/\b(tir|ech|arroj)\w+\b/)&&/\bagua\b/.test(t)))return[TA('apagar','apagar el fuego')];
+ if((m=v(/\b(apag\w+)\b/))){const c=cosaT(m.b);if(c&&(c.f?S.fst[c.f.id]||{}:c.i).fire)return[TA('apagar','apagar el fuego')]}
+ /* arreglar y enderezar */
+ if((m=v(/\b(arregl(?:a|e|ar|ala|alo|arla|arlo)|repar(?:a|e|ar|ala|alo|arla|arlo)|compon(?:e|er|ela|elo)|enderez(?:a|ar|ala|alo|arla|arlo)|enderec(?:e|es))\b/))){const c=cosaT(m.b.split(/ con /)[0])||sufijo(m)&&cosaT(da(ult));return c?[TA('arreglar','arreglar '+c.n,{c,frase:c.n})]:null}
+ if((m=v(/\b(levant(?:a|e|ar|ala|alo)|par(?:a|ar|ala|alo)|acomod(?:a|ar|ala|alo)|pon(?:e|er))\b/))){const c=cosaT(m.b)||sufijo(m)&&cosaT(da(ult));if(c&&c.f&&(S.fst[c.f.id]||{}).fall&&!destinoEn(m.b.replace(/\ben su lugar\b/,'')))return[TA('arreglar','arreglar '+c.n,{c,frase:c.n})]}
+ /* animales vivos */
+ {const r=ordenBicho(t,ctx,v);if(r!==undefined)return r}
+ /* curar */
+ {const r=ordenCurar(t,ctx,v);if(r)return r}
+ /* cocinar */
+ if((m=v(V_COCINA))){const r=ordenCocina(t,ctx,m);if(r)return r}
+ /* limpiar */
+ if((m=v(V_LIMPIA))){const r=ordenLimpia(t,ctx,m);if(r)return r}
+ /* comer y tomar */
+ if((m=v(V_COME))&&!vivosDe(m.b.split(/ con /)[0]).length&&!genteDe(m.b.split(/ con /)[0])){const r=ordenCome(t,ctx,m,it0);if(r)return r}
+ if((m=v(V_BEBE))){const f=limpiaF(m.b.split(/ con | en (?:el|la) /)[0]),fuerte=/^(beb|tomat|tomar|tomes)/.test(m.w)&&m.w!=='tomar',p=sufijo(m)?da(ult||(it0||{n:''}).n):'';if(/\b(mates?|sol|aire|pastillas?|remedios?|siesta|frio|calor|nota|colectivo|taxi)\b/.test(f))return null;
+  if(/^(?:(?:vaso|trago|poco|sorbo) de )?agua\b/.test(f))return[TA('beber','tomar agua',{agua:'agua',frase:'agua'})];
+  const x=p||f,c=x&&comidaDicha(x);if(c&&(fuerte||BEBIDA.test(f)))return[TA('comer','comer '+c.n,{frase:c.n})];
+  const i=x&&cualItem(x,i=>BEBIDA.test(da(i.n))&&!i.resto);if(i&&(fuerte||p||/\b(vino|cerveza|birra|fernet|whisky|ron|vodka|gin|jugo|gaseosa|coca|cafe|te)\b/.test(f)))return[TA('gesto','beber '+i.n,{frase:i.n,g:{gesto:'beber',arma:i.n,blanco:''}})];
+  if(ALCOHOL.test(f)&&!i)return[TA('gesto','beber '+f,{frase:f,g:{gesto:'beber',arma:f,blanco:''}})];
+  {const g=f.replace(/^(?:vaso|taza|poco|trago) de /,'');if(/^(jugo|gaseosa|coca|cafe|te|licuado|leche)\b/.test(g)&&!i)return[TA('beber','tomar '+g,{agua:g,frase:g})]}}
+ /* romper, partir, quemar, cortar, golpear una cosa */
+ if(!/\bcontra\b|\bpelo\b|\bpatas?\b/.test(t.replace(/^\W*pate\w+/,'')))for(const [re,g,inf] of V_ROMPE){if(!(m=v(re)))continue;const [q,con]=m.b.split(/ con (?:(?:el|la|un|una|su|tu|mi|las|los)\s+)?/),s=artic(q.replace(/^\s*(?:a|al)\s+/,'').replace(/\b(en dos|al medio|por la mitad|a (?:golpes|patadas|pinas|martillazos|palazos))\b.*/,''));
+  if(vivosDe(q).length||genteDe(q)||serEn(q)&&!itemDicho(q)||RX_RESTO.test(q))return null;const c=cosaT(s)||sufijo(m)&&cosaT(da(ult));if(!c)return null;
+  let arma='',ge=g,mano=/^(manos?|pies?|punos?)\b/.test(con||'')||/\ba (patadas|pinas)\b/.test(t);if(con&&!mano)arma=(itemDicho(con)||{n:con.trim()}).n;
+  const azo=/\b(\w{3,}?)az[oa]s?\b/.exec(t);if(!arma&&azo&&!/^(pedaz|plaz|braz|abraz|portaz)/.test(azo[0])){const i=S.items.find(i=>da(i.n).split(' ').some(w=>w.startsWith(azo[1])));arma=i?i.n:{martill:'martillo',hach:'hacha',bat:'bate',pal:'palo',cuchill:'cuchillo',machet:'machete'}[azo[1]]||''}
+  if(!arma&&!mano&&ctx.tiene&&g!=='pegarle'){const i=itemDicho(da(ctx.tiene));if(i&&i!==c.i)arma=i.n}
+  if(quierePartir(t)&&/romper|cortar|golpear/.test(ge))ge='partir';if(mano||ge==='golpear'&&!arma)ge='pegarle';
+  return[TA('gesto',(ge==='pegarle'?/\bpate/.test(t)?'patear '+c.n:('pegarle a '+c.n).replace(' a el ',' al '):ge+' '+c.n)+(arma?' con '+arma:''),{frase:c.n,g:Object.assign({gesto:ge,arma,blanco:c.f?c.f.id:c.n},ge==='pegarle'?{est:'dañado'}:null)})]}
+ return null}
+// undefined = no habla de un animal vivo
+function ordenBicho(t,ctx,v){const B=vivosDe(t,ctx.ult);if(!B.length)return undefined;const nom=B.map(a=>[a,alA(a)]),R1=(vb,tx,q)=>B.map(a=>TA(vb,tx(a),Object.assign({a,frase:da(a.nombre)},typeof q==='function'?q(a):q)));let m;
+ const dicho=vivosDe(t).length>0;
+ if((m=v(/\b(aliment(?:a|e|ar|alo|ala|arlo|arla|alos))\b/))||/\bde comer\b/.test(t)&&(m=v(/\b(da|dale|dales|dar|darle|darles|dele|deles)\b/))){const con=(/ con (?:(?:el|la|un|una|los|las)\s+)?([a-z ]+)/.exec(t)||[])[1]||'',i=con&&(comidaDicha(con)||itemDicho(con));return R1('alimentar',a=>'alimentar '+alA(a)+(con?' con '+(i?i.n:con):''),{que:i?i.n:con,g:{gesto:'alimentar'}})}
+ if((m=v(/\b(acarici(?:a|e|ar|alo|ala|arlo|arla)|mim(?:a|ar|alo|ala)|abraz(?:a|ar|alo|ala|arlo|arla)|rasc(?:a|ar|ale|arle)|calm(?:a|e|ar|alo|ala|arlo|arla)|tranquiliz(?:a|ar|alo|ala)|(?:hac|da)(?:ele|le|erle|rle) (?:mimos?|caricias?|cosquillas|un mimo|una caricia|un abrazo))\b/)))return R1('gesto',a=>'acariciar '+alA(a),a=>({g:{gesto:'acariciar',arma:'',blanco:a.nombre}}));
+ if((m=v(/\b(jug(?:a|ar|ate)|jueg(?:a|ue))\b/)))return R1('jugar',a=>'jugar con '+elA(a));
+ if((m=v(/\b(ech(?:a|e|ar|alo|ala|arlo|arla)|espant(?:a|e|ar|alo|ala|arlo|arla)|ahuyent(?:a|ar|alo|ala|arlo|arla))\b/))&&!/\bagua\b/.test(t)||(m=v(/\b(sac(?:a|ar|alo|ala|arlo|arla)|saque(?:lo|la)?)\b/))&&!/\b(pase\w*|fotos?|sangre|mugre|caca|pata|cola|cabeza|oreja|de (?:la|el|abajo|arriba|encima)l? (?!casa|depto|departamento|cuarto|aca))\b/.test(m.b))return R1('gesto',a=>'echar '+alA(a),a=>({g:{gesto:'echar',arma:'',blanco:a.nombre}}));
+ if((m=v(/\b(ban(?:a|e|ar|alo|ala|arlo|arla|es)|lav(?:a|e|ar|alo|ala|arlo|arla)|limpi(?:a|e|ar|alo|ala|arlo|arla)|sac(?:ale|arle) la (?:sangre|mugre))\b/))&&(sufijo(m)||/^sac/.test(m.w)||!SUCIO.test(m.b)))if(dicho||sufijo(m))return R1('banar',a=>'bañar '+alA(a));
+ if((m=v(/\b(da|dale|dales|dar|darle|darles|dasel[oa]s?|darsel[oa]s?|servi|servile|servirle|servir|ponele|ponerle|convidale|convidarle)\b/))){const ag=/\bagua\b/.test(m.b);if(ag)return R1('agua',a=>'darle agua '+alA(a));
+  const f=limpiaF(m.b.split(/ (?:a|al|a la|a los|para el|para la) (?=[a-z]+)/)[0]),x=/sel[oa]s?$/.test(m.w)?da(ctx.ult||''):f,i=x&&(comidaDicha(x)||cualItem(x,i=>!i.resto&&(CARNE.test(da(i.n))||PLANTA.test(da(i.n)))));
+  if(i||RX_COMIDA.test(x)||/\b(huesos?|alimento|balanceado|semillas?|alpiste|pasto|heno)\b/.test(x)||COMIDA_G.test(x)&&x)return R1('alimentar',a=>'alimentar '+alA(a)+(COMIDA_G.test(x)&&!i?'':' con '+(i?i.n:x)),{que:i?i.n:COMIDA_G.test(x)?'':x,g:{gesto:'alimentar'}})}
+ return undefined}
+function ordenCurar(t,ctx,v){if(/\b(del todo|por completo|magia|magicamente|milagro)\b/.test(t))return null;const HER=/\b(herid\w*|quemaduras?|sangr\w*|hemorragia|lastim\w*|corte|tajo|venda\w*|curita)\b/,yo=()=>[TA('curar','curarse las heridas')];let m;
+ if((m=v(/\b(cur(?:ate|arse|ese|arme)|vend(?:ate|arse|ese|arme)|desinfect(?:ate|arse|ese|arme))\b/))||v(/\bse (?:cur[ae]|vend[ae]|desinfect[ae])\b/)||/\b(vendas?|curita)\b/.test(t)&&v(/\b(ponete|ponerse|se pone|pongase)\b/))return yo();
+ if((m=v(/\b(?:limpi|lav|sac)(?:ate|arse|ese)\b/))&&/\b(herid\w*|quemaduras?|sangre)\b/.test(m.b))return/herid|quem/.test(m.b)||lastimado()?yo():[TA('asearse','limpiarse la sangre')];
+ m=v(/\b(cur(?:a|e|ar|ala|alo|arla|arlo|ale|arle)|vend(?:a|ar|ala|alo|ale|arla|arlo|arle)|desinfect(?:a|ar|ale|arle|ala|alo)|san(?:a|ar|ala|alo)|(?:atend|atiend)(?:e|er|ela|elo)|(?:fren|par|cort)(?:a|ar|ale|arle|ate|arse)|deten(?:e|er|ele|erle)|ayud(?:a|e|ar|ala|alo)|(?:pon|limpi|lav)(?:ele|erle|ale|arle|er|ar|e|a))\b/);
+ if(!m||!/^(cur|vend|desinf|san)/.test(m.w)&&!HER.test(m.b)||/^(fren|par|cort|det)/.test(m.w)&&!/\b(sangr\w*|hemorragia)\b/.test(m.b)||/^pon/.test(m.w)&&!/\b(vendas?|curita)\b/.test(m.b)||/^(limpi|lav)/.test(m.w)&&!/\b(herid\w*|quemaduras?)\b/.test(m.b))return null;
+ const an=[...vivosDe(t,ctx.ult),...(S.animales||[]).filter(a=>a.muerto&&serEn(t)&&serEn(t).p===a)][0],p=genteDe(t,an?'':ctx.ult),q=an&&vivosDe(t).length?an:p||an||sufijo(m)&&[...personasVivas(),...vivosA()].find(heridoO);
+ if(q)return[TA('curar','curar '+(q.especie?alA(q):'a '+q.nombre),{q,frase:da(q.nombre)})];
+ return/^(cur|vend|desinf|san)/.test(m.w)&&!HER.test(m.b)&&!PARTE_W.some(([re])=>re.test(m.b))?null:yo()}
+// la orden usa eso que venía de agarrar
+const usaCosa=(z,n)=>[z.frase,z.g&&z.g.arma,z.que,z.texto].some(x=>x&&dicePal(da(String(x)),n));
+// está en un paso que dura minutos (comer, cocinar): eso se puede dejar por la mitad
+const obraLarga=()=>!!(R.obra&&(R.obra.pasos[R.obra.i]||{}).sigue),quedaAct=a=>{const p=a.obra&&R.obra&&R.obra.t&&R.obra.pasos[R.obra.i];return p&&p.queda?p.queda(R.obra.c):a.left-R.acc};
+const heridoO=o=>o.sangra>0||['herido','sangre','quemadura'].some(k=>(o.mk||{})[k]!=null)||(o.her||[]).some(w=>w.k!=='venda'&&w.k!=='golpe');
+// separa "la carne en la cama" en qué y dónde
+function queDonde(s){const o0=origenEn(s),z=o0&&o0.o?s.slice(0,o0.i)+' '.repeat(o0.l)+s.slice(o0.i+o0.l):s,d=destinoEn(z);return{f:limpiaF(s.slice(0,Math.min(d?d.i:1e9,o0&&o0.o?o0.i:1e9)).split(/ con (?:la mujer|ella|ganas|tenedor|la mano|las manos)\b/)[0]),d:d&&!d.junto?d:null}}
+// de dónde sale lo que se come o se cocina: {i cosa} | {q resto} | {porcion nombre}. null = no es comida
+function deComer(f,ctx,libre){if(COMIDA_G.test(f))return{porcion:''};if(!f||f.length<3)return null;const ser=serEn(f);
+ if(!ser){const i=comidaDicha(f);if(i)return{i}}
+ if(RX_RESTO.test(f)||PARTE_W.some(([re])=>re.test(f))||ser){const q=queCosa(f,ctx);if(q&&(q.trozos||q.cuerpo||q.parte||q.item&&q.item.resto))return{q}}
+ if(ser)return null;const nue=(ctx.nuevos||[]).find(n=>dicePal(f,n));if(nue&&(RX_COMIDA.test(da(nue))||ctx.platos&&ctx.platos.includes(nue)))return{porcion:f};
+ if(RX_COMIDA.test(f)||/^plato de [a-z]/.test(f))return{porcion:f};return libre&&!cosaT(f)&&/^[a-z]{4,}( (?:de|con|al?|a la) [a-z ]+| [a-z]+)?$/.test(f)?{porcion:f}:null}
+// cómo queda el plato: "carne cocida", "milanesa frita", "plato de fideos"
+function nomPlato(w,f,i,ing,q){const y=/^fr/.test(w)?'frit':/^(as|horn)/.test(w)?'asad':'cocid',cal=/cal/.test(w),con=n=>{n=n.replace(/\s*\b(crud[oa]s?|cocid[oa]s?|calientes?)\b/g,'').trim();if(/\b(frit|asad|cocid)[oa]s?\b/.test(da(n))&&!cal)return n;const p=da(n).split(' ')[0],pl=/s$/.test(p);return n+' '+(cal?'caliente':y+(/as?$/.test(p)||/^(carne|leche)$/.test(p)?'a':'o'))+(pl?'s':'')};
+ if(q){const s=serEn(ing||f),de=s?' de '+(s.e||da(s.n)):'';return ing&&f&&!COMIDA_G.test(f)?f.replace(/ de .*/,'')+de:con('carne')+''===''?'':('carne'+de+' '+(cal?'caliente':y+'a'))}
+ if(ing&&!COMIDA_G.test(f))return f;if(i)return con(i.n);if(COMIDA_G.test(f))return'plato de comida';
+ if(/^(fr|as|horn)/.test(w)||cal)return con(f);return/^(plato|huevos?|milanesas?|pizzas?|hamburguesas?|tartas?|tortas?|empanadas?|asado|sandwich(es)?|sanguches?|ensaladas?|panchos?|tostadas?|medialunas?|budin|galletitas?)\b/.test(f)?f:'plato de '+f}
+function ordenCocina(t,ctx,m){const w=m.w,blando=/^(prepar|hac|hag)/.test(w),se=/(ate|arse|ete|erse|ite|irse|ese|ase|ame)$/.test(w)||/\bse\s+$/.test(m.a);let {f,d}=queDonde(m.b),ing='';if(/^hac/.test(w)&&/^(mierda|pelota|bolsa|bosta|pedazos|trizas|pure\b|percha)/.test(f))return null;
+ {const x=/ con (.+)$/.exec(' '+f+' ');if(x){ing=artic(x[1]);f=limpiaF((' '+f+' ').slice(0,x.index))}}
+ f=f.replace(/\s*\bpara (dos|tres|todos|ella|los dos|la mujer|mi|vos|hoy|la noche|manana)\b.*/,'').trim();if(/^agua\b/.test(f))return null;if(sufijo(m)&&!f)f=da(ctx.ult||'');if(blando&&(!f&&!ing||f==='algo'&&!ing)||/\b(mates?|cafe|te)\b/.test(f))return null;if(/cal/.test(w)&&!f)return null;
+ const P=ing?[f]:f.split(/ y |, /).map(artic),L=[];for(const p of P){const r=ing?deComer(ing,ctx):deComer(p,ctx,!blando&&!/cal|^as/.test(w));if(!r)return null;const inf=/^fr/.test(w)?'freir':/^herv/.test(w)?'hervir':/^asa/.test(w)?'asar':/^horn/.test(w)?'hornear':/cal/.test(w)?'calentar':'cocinar',n=nomPlato(inf,p,r.i,ing,r.q);
+  L.push(TA('cocinar',inf+(se&&inf!=='hornear'?'se ':' ')+(p||'algo')+(ing?' con '+ing:'')+(d&&d.o&&!['anafe','heladera'].includes(d.o.id)?' '+d.txt.trim():''),{r,inf,p,ing,se,dest:d&&d.o&&!['anafe','heladera'].includes(d.o.id)?d:null,frase:n,plato:n}))}
+ return L}
+const ZONA_L={bano:['inodoro','lavabo','ducha'],cocina:['anafe','heladera']};
+function ordenLimpia(t,ctx,m){const w=m.w,b=m.b.split(/ con /)[0],u=/^(limpi|barr|trape|freg|frieg|frot|lustr|encer|aspir|pas)/.test(w),s=SUCIO.test(b);
+ if(/^pas/.test(w)&&!/\b(trapo|escoba|aspiradora|trapeador|lampazo|esponja|lavandina)\b/.test(b))return null;if(/^(sac|saq|quit|junt|levant|recog)/.test(w)&&!s)return null;
+ if(/\b(cacas?|mierda|pis|necesidades)\b/.test(b))return[TA('limpiar','limpiar la caca',{modo:'caca'})];if(/\bpared(es)?\b/.test(b))return[TA('limpiar','limpiar la pared',{modo:'pared'})];
+ const q=artic(b.replace(/^\s*(el |la |un )?(trapo|escoba|aspiradora|trapeador|lampazo|esponja|lavandina)\b/,'').replace(SUCIO,' ').replace(/^\s*(?:(?:la|las|el|los|toda|todas)\s+)*(?:(?:a|al|por|de|del|en)\s+)*/,'').replace(/^(?:(?:a|al|por|de|del|en)\s+)+/,''));
+ const zl=ZONA_L[q.split(' ')[0]];if(zl)return[TA('limpiar','limpiar '+(q.startsWith('b')?'el baño':'la cocina'),{M:zl.map(oDe)})];
+ const zo=zonaDicha(q);if(zo&&(S.ropa||{})[zo]){const r=ordenRopa('lava '+b.trim());return r?[r]:null}
+ const c=q&&!/^(piso|suelo|cuarto|casa|sangre)\b/.test(q)&&cosaT(q)||!q&&sufijo(m)&&cosaT(da(ctx.ult||''));if(c&&!(c.i&&/^(sac|junt|levant|recog)/.test(w)&&!s))return[TA('limpiar','limpiar '+c.n,Object.assign({frase:c.n},c.f?{M:[c.f]}:{i:c.i}))];
+ if(/\b(sangre|restos?|pedazos?|tripas|visceras|organos)\b/.test(b)&&!/\b(piso|suelo|todo|cuarto|casa)\b/.test(b))return[TA('limpiar','limpiar la sangre',{modo:'sangre'})];
+ if(s||/\b(piso|suelo|todo|toda|cuarto|casa|depto|departamento|monoambiente|habitacion|desastre|lugar|aca|quilombo|lio)\b/.test(b)||u&&!q)return[TA('limpiar',/^(barr|trape|pas|aspir)/.test(w)?'barrer el piso':'limpiar todo',{modo:'todo',barre:/^(barr|trape|pas|aspir)/.test(w)})];
+ return null}
+function ordenCome(t,ctx,m,it0){let {f,d}=queDonde(m.b);if(d&&(d.fuera||d.quien))return null;f=f.replace(/^(?:de|a|al) /,'');f=artic(f);if(!f&&sufijo(m))f=da(ctx.ult||(it0&&esComida(it0)?it0.n:''));if(!f&&(sufijo(m)||/^(mord|muerd|prob|trag|devor|dale|darle|pegale|pegarle)/.test(m.w)))return null;
+ const L=[];for(const p of f.split(/ y |, /).map(artic)){const r=deComer(p,ctx);if(!r)return null;L.push(TA('comer','comer '+(p||'algo')+(d&&d.txt?' '+d.txt.trim():''),{r,dest:d,frase:r.i?r.i.n:p}))}return L}
+
+/* ---------- hacer ---------- */
+const no_=(x,b)=>{log('s',x);if(b)bubble(b,false);return null};
+// un paso que dura minutos y se ve como la actividad de siempre
+const acto=(o,name,min,x,fn)=>({ir:o?()=>usoDe(o):null,mira:o?miraO(o):null,ms:300,prep:c=>{c.m0=S.min;Object.assign(R.act,{name,obj:o||null,faced:0,pose:o&&!o.acts.includes(name)&&['cama','sillon','escritorio'].includes(o.id)?'sentarse':'normal',comida:null,sirvio:0,come:0,paso:0,plato:0},typeof x==='function'?x(c):x);R.an=null},sigue:c=>S.min-c.m0<min,queda:c=>Math.max(1.2,min-(S.min-c.m0)-R.acc+1),fn});
+const mesaOk=()=>{const o=oDe('mesa'),u=usable(o)&&usoDe(o);return u&&llega(u)?o:null};
+const sigUsa=n=>{const x=(R.cola||[])[0];return!!(x&&x.texto&&dicePal(da(x.texto),n))};
+// una parte que todavía está en el cuerpo: primero la corta y después sigue con lo que le pidieron
+function cortarAntes(q,texto){const p=q.cuerpo,z=nuevaAccion(Object.assign({gesto:'descuartizar',blanco:p.nombre},q.parte?{parte:q.parte,corta:1}:null));if(z)R.cola=[{gesto:'llevar',texto},...(R.cola||[])];return z}
+// deja en la mano un solo pedazo para comer o cocinar. null = hay que cortarlo antes
+function unPedazo(q){if(q.trozos){const z=q.trozos.find(z=>z.k==='carne')||q.trozos[0];return z?[juntar([z],null)]:q.cuerpo?[juntar([],q.cuerpo)]:null}if(q.item){const i=q.item,w=q.suelta||i.tzs&&i.tzs.length>1&&palParte((i.tzs.find(z=>z.k==='carne')||i.tzs[0]).k);return buscar(i,w)}return null}
+function pasosTarea(x){const r=x.r;switch(x.v){
+ case'agarrar':return{d:'agarrar '+x.i.n,L:buscar(x.i)};
+ case'gesto':return nuevaAccion(Object.assign({},x.g));
+ case'comer':return pasosComer(x,r||deComer(da(x.frase),{}));
+ case'beber':{const h=oDe('heladera'),l=oDe('lavabo'),o=usable(h)&&usoDe(h)?h:usable(l)&&usoDe(l)?l:null;if(!o)return no_('No tiene de dónde tomar.');return{d:'tomar '+x.agua,L:[acto(o,'tomar_algo',4,null,()=>{S.needs.animo=Math.min(100,S.needs.animo+2);log('a','Toma '+x.agua+'.')})]}}
+ case'cocinar':return pasosCocinar(x,r);
+ case'limpiar':return pasosLimpiar(x);
+ case'asearse':{const l=['lavabo','ducha'].map(oDe).find(o=>usable(o)&&usoDe(o));if(!S.salp&&!(S.mk||{}).sangre)return no_('No tiene sangre encima.');if(!l)return no_('No tiene dónde lavarse.');return{d:'limpiarse la sangre',L:[{ir:()=>usoDe(l),mira:miraO(l),ms:2600,g:'frota',fn:()=>{S.salp=0;if(S.mk)delete S.mk.sangre;S.needs.higiene=Math.min(100,S.needs.higiene+8);log('a','Se limpia la sangre.')}}]}}
+ case'curar':return pasosCurar(x.q);
+ case'alimentar':return pasosAlimentar(x.a,x.que);
+ case'agua':{const l=['lavabo','ducha','heladera'].map(oDe).find(o=>usable(o)&&usoDe(o)),a=x.a;if(!l)return no_('No tiene de dónde sacar agua.');return{d:'darle agua '+alA(a),L:[{ir:()=>usoDe(l),mira:miraO(l),ms:1400,g:'frente',fn:()=>{a.espera=S.min+25}},juntoA(a,{ms:2200,g:'da',fn:()=>{a.g.miedo=0;a.espera=0;amansar(a,1);conocer(a.nombre,'le di agua');log('a','Daniel le da agua '+alA(a)+'.')}})]}}
+ case'jugar':{const a=x.a;if(a.car==='agresivo'||a.medio==='agua')return no_(Cap(elA(a))+' no está para jugar.');return{d:'jugar con '+elA(a),L:[0,1,2].map(k=>juntoA(a,{ms:1300,g:'juega',fn:()=>{const p=alcanzables(casA(a),2).filter(z=>z[1]===2).map(z=>z[0]);if(k<2){a.espera=0;a.hace='quieto';a.hasta=S.min+20;const f=azar(p);if(f&&a.medio==='tierra')a.path=bfs(casA(a),f);return}a.g.miedo=0;a.g.enojo=0;a.espera=0;a.g.cansancio=Math.min(100,a.g.cansancio+8);amansar(a,2);S.needs.animo=Math.min(100,S.needs.animo+7);S.needs.energia=Math.max(0,S.needs.energia-3);conocer(a.nombre,'jugamos juntos');moverHumor(3);log('a','Juega con '+elA(a)+'.')}}))}}
+ case'banar':return pasosBanar(x.a);
+ case'arreglar':return pasosArreglar(x.c);
+ case'apagar':return pasosApagar()}
+ return null}
+// se acerca a alguien; si se movió, lo sigue
+const juntoA=(p,x)=>Object.assign({ir:()=>{p.espera=Math.max(p.espera||0,S.min+20);if(p.especie)p.path=[];else p.next=performance.now()+15000;return alLado(p)},mira:()=>[p.x,p.y]},x);
+function pasosComer(x,r){if(!r)return no_('No encuentra '+x.frase+'.');const d=x.dest,o=d&&d.o&&d.o.id!=='heladera'?d.o:null,suelta=r.porcion===''&&!(d&&d.o&&d.o.id==='heladera')&&comidaSuelta(),i=r.i||suelta;
+ if(i){const a=o||(i.coc||enHeladera(i)||i.on==='mesa')&&mesaOk();return{d:'comer '+i.n,L:[...buscar(i),acto(a||null,'comer',8,c=>({comida:c.it}),c=>{const z=c.it;c.it=null;R.act.comida=null;tragar(z)})]}}
+ if(r.q){const q=r.q;if(q.parte||q.cuerpo&&!q.trozos)return cortarAntes(q,x.texto);const P=unPedazo(q);if(!P)return no_('Ya no están esos restos.');
+  return{d:'comer '+x.frase,L:[...P,acto(o,'comer',7,c=>({comida:c.it}),c=>{const z=c.it,malo=(z.pod||0)>=45||(z.mk||{}).podrido!=null,g=!!z.de;c.it=null;R.act.comida=null;S.items=S.items.filter(q=>q!==z);S.needs.hambre=Math.min(100,S.needs.hambre+(malo?6:15));S.salp=Math.min(12,(S.salp||0)+2);log('a','Se come '+z.n+', cruda.');hito('Me comí '+z.n,g?5:4,g?-25:-12);asco(10,'me comí '+z.n);if(malo){S.needs.energia=Math.max(0,S.needs.energia-15);log('s','Estaba podrida y le cae muy mal.');danar(6,'Comió carne podrida',16)}renderItems()})]}}
+ // una porción de la heladera
+ const h=oDe('heladera');if(!heladeraSirve())return no_('La heladera no se puede usar'+(stF(h)?': está '+stF(h):'')+'.','Con esa heladera no como nada.');if(!(S.porc>0))return no_('La heladera está vacía.','No hay nada para comer.');
+ const fin=()=>{S.needs.animo=Math.min(100,S.needs.animo+3);log('a','Come '+(r.porcion||'algo de la heladera')+'.')},otra=o&&o.id!=='mesa';ascoHeladera();
+ return{d:'comer '+(r.porcion||'algo'),L:otra?[Object.assign(acto(h,'comer',3,{paso:-999}),{lleva:1}),acto(o,'comer',12,{sirvio:1},fin)]:[acto(h,'comer',15,null,fin)]}}
+function pasosCocinar(x,r){const a=oDe('anafe'),f=fst('anafe'),frio=FRIO_P.test(da(x.plato))&&!r.i&&!r.q&&x.inf==='cocinar';if(!frio&&(!usable(a)||f.tapa||!usoDe(a))){return no_('No puede cocinar: el anafe está '+(stF(a)||'tapado')+'.','Con ese anafe no se puede.')}
+ if(r.q&&(r.q.parte||r.q.cuerpo&&!r.q.trozos))return cortarAntes(r.q,x.texto);const P=r.i?buscar(r.i):r.q?unPedazo(r.q):[];if(!P)return no_('Ya no están esos restos.');if(!r.i&&!r.q){if(!(S.porc>0)||!heladeraSirve())return no_('No queda comida para cocinar.','No hay nada para cocinar.');const h=oDe('heladera');P.push({ir:()=>usoDe(h),mira:miraO(h),ms:1300,g:'frente',puerta:1,fn:()=>{if(!(S.porc>0))return'La heladera está vacía.';S.porc--;ascoHeladera()}})}
+ const servir=c=>{const z=c.it;if(z)S.items=S.items.filter(i=>i!==z);const it=nacio(createItem({nombre:nombreLibre(x.plato),descripcion:'Lo cocinó Daniel.',forma:'plato',lugar:'inventario'},true));if(!it)return'No pudo servirlo.';it.coc=1;if(z&&z.resto){it.de=z.de;it.esp=z.esp;asco(5,'cociné '+z.n)}if(z&&(z.pod||0)>=45){it.pod=z.pod;it.mk={podrido:0}}c.it=it;R.ultCosa=it.id;S.needs.animo=Math.min(100,S.needs.animo+4);log('a',(frio?'Prepara ':x.inf==='calentar'?'Calienta ':'Cocina ')+(z?z.n:it.n)+(z?': queda '+it.n:'')+'.');renderItems()};
+ const m=mesaOk(),L=[...P];if(frio)L.push({ir:()=>m?usoDe(m):0,mira:m?miraO(m):null,ms:3200,g:'frota',fn:servir});else{let ya=0;L.push(Object.assign(acto(a,'cocinar',x.inf==='calentar'?5:10,()=>{ya=f.on;f.on=1;return{sirvio:1}},c=>{if(!ya)delete f.on;return servir(c)})))}
+ if(x.se)L.push(acto(x.dest?x.dest.o:m,'comer',8,c=>({comida:c.it}),c=>{const z=c.it;c.it=null;R.act.comida=null;tragar(z)}));
+ else{const d=x.dest||m&&{o:m,pos:'arriba'};L.push({ir:c=>sigUsa(x.plato)||!d?0:usoDe(d.o),mira:d&&d.o?miraO(d.o):null,ms:500,g:'frente',fn:c=>{const i=c.it;c.it=null;if(!d||sigUsa(x.plato))return;log('a',colocar(i,d))}})}
+ return{d:x.texto,L}}
+function pasosLimpiar(x){if(x.modo){if(sucios(x.modo).length)return{d:x.texto,L:[...((S.sangra>0||sangrando(S))&&x.modo!=='caca'?[{ms:2200,g:'cura',fn:()=>{S.sangra=0;if((S.mk||{}).sangre)S.mk.sangre=Math.min(S.mk.sangre,S.min+240);log('a','Se ata un trapo fuerte: si no, sigue goteando.')}}]:[]),{ms:1,prep:()=>{R.act.limpia=x.modo;R.act.barre=x.barre;R.act.lim0=S.min;R.act.frota=0},sigue:()=>!!R.act.limpia}]};
+  if(x.modo!=='todo')return no_('No hay nada de eso para limpiar.','Ya está limpio.');const A=alcanzables(tile(),5).map(z=>z[0]);return{d:x.texto,L:[0,1,2].map(k=>({ir:()=>azar(A)||0,ms:1500,g:'barre',fn:()=>{if(k===2)log('a','Le pasa la escoba al piso: ya estaba limpio.')}}))}}
+ if(x.M){const L=x.M.filter(o=>usoDe(o));if(!L.length)return no_('No hay por dónde llegar.');return{d:x.texto,L:L.map(o=>({ir:()=>usoDe(o),mira:miraO(o),ms:2400,g:'trapo',fn:()=>{const f=fst(o.id),s=(f.sg||[]).length||f.wet||f.mk&&Object.keys(f.mk).some(k=>/sangre|mancha|mojado/.test(k));delete f.sg;delete f.wet;if(f.mk)for(const k of ['sangre','mancha','mojado'])delete f.mk[k];S.items=S.items.filter(i=>!(i.forma==='mancha'&&i.on===o.id));if(!Object.keys(f).length)delete S.fst[o.id];renderItems();log('a','Limpia '+elM(o)+(s?'.':': ya estaba bastante bien.'))}}))}}
+ const i=x.i,l=['lavabo','ducha'].map(oDe).find(o=>usable(o)&&usoDe(o)),lava=()=>{if(i.mk)for(const k of ['sangre','mancha'])delete i.mk[k];delete i.wet;log('a','Limpia '+i.n+'.');renderItems()};
+ if(pesado(i))return{d:x.texto,L:[{ir:()=>itemLoc(i),mira:()=>{const q=centroCas(i);return[q.x,q.y]},ms:2600,g:'trapo',fn:lava}]};
+ const enc=i.where==='inv',on=i.on;return{d:x.texto,L:[...buscar(i),{ir:l?()=>usoDe(l):null,mira:l?miraO(l):null,ms:2600,g:'frota',fn:c=>{lava();if(!enc&&!on&&!sigUsa(i.n))alCostado(i);R.ultCosa=i.id;c.it=null}},...(on&&oDe(on)&&SUP[on]&&!enHeladera(i)?[{ir:()=>sigUsa(i.n)?0:usoDe(oDe(on)),mira:miraO(oDe(on)),ms:500,g:'frente',fn:()=>{if(!sigUsa(i.n)&&!apoyar(i,oDe(on)))alCostado(i)}}]:[])]}}
+function pasosCurar(q){if(!q||q===S){if(!lastimado()&&!(S.her||[]).some(w=>w.k==='corte'))return no_('Se revisa: no tiene nada para curar.','Estoy bien, no tengo nada.');const l=['lavabo','ducha'].map(oDe).find(o=>usable(o)&&usoDe(o));return{d:'curarse las heridas',L:[{ir:l?()=>usoDe(l):null,mira:l?miraO(l):null,ms:4600,g:'cura',fn:()=>curarse()}]}}
+ const n=q.especie?elA(q):q.nombre,aN=q.especie?alA(q):'a '+q.nombre;if(estaMuerto(q))return no_(Cap(n)+' ya está muerto: no hay nada que curar.','Ya no hay nada que hacer.');if(q.especie&&(q.hace==='atacar'||q.car==='agresivo'&&q.g.enojo>=40))return no_(Cap(n)+' no se deja curar: está furioso.','Ni loco me acerco así.');
+ return{d:'curar '+aN,L:[juntoA(q,{ms:4200,g:'cura',bajo:q.especie&&q.cm[1]<110?16:0,fn:()=>{q.espera=0;if(!heridoO(q)&&(q.especie?q.vida>=q.vidaMax:(q.salud==null?100:q.salud)>=100)){log('a','Revisa '+aN+': está bien.');return}q.sangra=0;q.mk=q.mk||{};delete q.mk.sangre;for(const k of ['herido','quemadura'])if(q.mk[k])q.mk[k]=Math.min(q.mk[k],S.min+240);for(const w of q.her||[])if(w.k!=='golpe'){w.k='venda';w.m=S.min}
+  if(q.especie){q.vida=Math.min(q.vidaMax,q.vida+q.vidaMax*.25);q.g.miedo=0;amansar(q,2)}else{q.salud=Math.min(100,(q.salud==null?100:q.salud)+25);q.huir=0}conocer(q.nombre,'le curé las heridas');S.needs.social=Math.min(100,S.needs.social+5);moverHumor(3);log('a','Limpia y venda '+aN+'.');renderTop()}})]}}
+function pasosAlimentar(a,que){const g=n=>nuevaAccion({gesto:'alimentar',arma:n,blanco:a.nombre});if(que)return g(que);
+ const ok=i=>{const t=da(i.n+' '+i.forma);return a.come==='carne'?CARNE.test(t):a.come==='plantas'?PLANTA.test(t):CARNE.test(t)||PLANTA.test(t)||esComida(i)},i=S.items.filter(i=>!i.porc&&!i.resto&&i.forma!=='mancha'&&!pesado(i)&&ok(i)&&(i.where==='inv'||llega(itemLoc(i)))).sort((p,q)=>(p.where!=='inv')-(q.where!=='inv'))[0];if(i)return g(i.n);
+ if(!(S.porc>0)||!heladeraSirve())return no_('No hay comida para darle '+alA(a)+'.','No tengo nada para darle.');const h=oDe('heladera');
+ return{d:'buscar comida para '+elA(a),L:[{ir:()=>usoDe(h),mira:miraO(h),ms:1300,g:'frente',puerta:1,fn:()=>{if(!(S.porc>0))return'La heladera está vacía.';S.porc--;const it=nacio(createItem({nombre:nombreLibre('comida'),forma:'plato',lugar:'inventario'},true));if(!it)return'No encontró nada para darle.';it.coc=1;log('a','Saca comida de la heladera.');R.cola=[{gesto:'alimentar',arma:it.n,blanco:a.nombre},...(R.cola||[])]}}]}}
+function pasosBanar(a){const n=elA(a);if(a.medio==='agua')return no_(Cap(n)+' ya vive en el agua.');if(a.hace==='atacar'||a.car==='agresivo')return no_(Cap(n)+' no se deja bañar.','A ese no lo baño ni loco.');const o=oDe('ducha'),cabe=a.cm[0]<=130&&a.medio==='tierra'&&usable(o)&&usoDe(o),L=[];
+ if(cabe)L.push(juntoA(a,{ms:900,g:'baja',fn:()=>{log('a','Lleva '+alA(a)+' a la ducha.')}}),{ir:()=>{const u=usoDe(o);return[[u[0],u[1]+1],[u[0]+1,u[1]],[u[0],u[1]-1],[u[0]-1,u[1]]].find(p=>!blocked(...p)&&llega(p))||u},mira:miraO(o),ms:200,prep:c=>{c.t0=reloj();a.espera=0;a.hace='quieto';a.hasta=S.min+60;a.sobre=null;a.path=bfs(casA(a),usoDe(o))},sigue:c=>a.path.length>0&&reloj()-c.t0<9000,fn:()=>{}});
+ L.push(Object.assign(juntoA(a,{}),{ir:()=>{a.espera=S.min+20;a.path=[];return Math.hypot(a.x-R.x,a.y-R.y)<=1.6&&Math.hypot(a.x-R.x,a.y-R.y)>.6?0:alLado(a)},ms:3600,g:'banar',fn:()=>{a.espera=0;a.mk=a.mk||{};delete a.mk.sangre;delete a.mk.mancha;a.mk.mojado=S.min+120;amansar(a,1);S.needs.higiene=Math.max(0,S.needs.higiene-3);if(!S.trozos.length)charco(a.x*T+30,a.y*T+OY+46,0,0);conocer(a.nombre,'lo bañé');log('a','Baña '+alA(a)+': queda limpio y mojado.')}}));return{d:'bañar '+alA(a),L}}
+function pasosArreglar(c){const o=c.f,i=c.i,f=o?S.fst[o.id]||{}:i,n=o?elM(o):i.n;if(f.fire)return no_('Primero hay que apagar el fuego.');const MAL=['rasgado','agujero','roto','dañado','quemadura'],mk=f.mk&&MAL.some(k=>f.mk[k]!=null),roto=f.dmg||f.fall||f.burnt||f.wet||f.off&&!o||f.rot||mk;if(!roto)return no_(Cap(n)+' no necesita arreglo.','Eso está bien.');
+ const solo=f.fall&&!f.dmg&&!mk,u=()=>o?usoDe(o):itemLoc(i),mira=o?miraO(o):()=>{const q=centroCas(i);return[q.x,q.y]},g=o||pesado(i),fin=()=>{for(const k of ['dmg','fall','modo','burnt','wet'].concat(o?[]:['rot','off']))delete f[k];if(f.mk)for(const k of MAL)delete f.mk[k];if(o&&!Object.keys(f).length)delete S.fst[o.id];S.needs.animo=Math.min(100,S.needs.animo+4);log('a',solo?'Levanta '+n+' y '+(o&&femM(o)?'la':'lo')+' deja en su lugar.':'Arregla '+n+': quedó como '+(o?femM(o)?'nueva':'nuevo':'antes')+'.');renderItems()};
+ return{d:(solo?'enderezar ':'arreglar ')+n,L:solo?[{ir:u,mira,ms:1100,g:'baja',fn:fin}]:[...(g||i.where==='inv'?[]:[{ir:u,mira,ms:300,g:'baja'}]),...[0,1,2].map(k=>({ir:i&&i.where==='inv'?null:u,mira,ms:1500,g:'arregla',fn:()=>{const q=centroDe(o?{f:o}:{i});spawnParts(q[0],q[1],3,'#ffd84a');if(k===2)fin()}}))]}}
+function pasosApagar(){const L=()=>focos();if(!L().length&&!S.items.some(i=>i.fire))return no_('No hay nada prendido fuego.','Acá no hay fuego.');const cerca=()=>L().sort((a,b)=>distA(a,R.x,R.y)-distA(b,R.x,R.y))[0];
+ const paso=n=>({ir:()=>{const q=cerca();R.run=true;if(!q)return 0;return alcanzables(tile()).map(([p,d])=>[p,Math.abs(distA(q,p[0],p[1])-1.4)*4+d*.2]).sort((a,b)=>a[1]-b[1]).map(z=>z[0])[0]||0},mira:()=>{const q=cerca();return q?[q.x+q.w/2-.5,q.y+q.h/2-.5]:[R.x,R.y]},ms:2300,g:'apaga',fn:()=>{const q=cerca(),o=q&&oDe(q.id),i=q&&!o&&S.items.find(i=>i.id===q.id);if(o){setState({f:o},'apagar_fuego');fst(o.id).wet=1}else if(i){setState({i},'apagar_fuego');i.wet=1}else for(const z of S.items)delete z.fire;if(q)log('a','Apaga el fuego de '+(o?elM(o):i?i.n:'ahí')+'.');if(L().length&&n<9){R.obra.pasos.splice(R.obra.i+1,0,paso(n+1));return}R.run=false;hito('Apagué un incendio en casa',4,4)}});return{d:'apagar el fuego',L:[paso(0)]}}
+// cómo se mueve en cada tarea: los mismos gestos de siempre
+function gestoTarea(p,k,u,t){const l=k.lado,z=Object.assign({},k,{t});switch(p.g){
+ case'cura':return Object.assign(ANIM.curarse(z,{}),p.bajo?{baja:p.bajo}:null);case'barre':return ANIM.barrer(k,{});case'apaga':return ANIM.apagar(k);case'arregla':return ANIM.arreglar(k,{});
+ case'trapo':return{d:l?[20+onda(k.t,520,5),40]:[7+onda(k.t,520,8),k.fr?44:3],i:l?[10,44]:[-13,k.fr?46:6],pd:UTIL.trapo,tor:l?4:0,cab:[Math.round(onda(k.t,520,1)),2],mano:1};
+ case'da':return{baja:14,d:l?[25,50]:[8,54],i:l?[12,48]:[-12,50],pd:UTIL.vaso,cab:[1,3],tor:l?5:0,boca:'sonrie',mano:1};
+ case'juega':{const s=Math.abs(onda(k.t,520));return{baja:10+s*6,d:l?[24,44-s*14]:[14,44-s*14],i:l?[18,34+s*12]:[-14,30+s*14],cab:[0,Math.round(s*2)],boca:'sonrie',tor:l?4:0,mano:1}}
+ case'banar':return{baja:18,d:l?[24+onda(k.t,380,5),50]:[8+onda(k.t,380,5),54],i:l?[16-onda(k.t,380,4),52]:[-9-onda(k.t,380,4),54],pd:UTIL.esponja,cab:[1,3],tor:l?6:0,mano:1,despues:(c,s,m)=>{for(let j=0;j<6;j++)O(j%2?'#fff':'#e2f3fa',Math.round(c+(l?20+j*5:-14+j*6)*(l?m:1)),Math.round(s+50+(j*7+Math.floor(k.t/90))%16),7,6)}}}
+ return null}
 
 // CUERPO — Salud escondida, avisos en orden (se queja, se marea, se desmaya, muere), fuego que quema e instinto de cuidarse
 /* S.salud va de 0 a 100. S.etapa: 0 bien, 1 se queja, 2 mareado y lento, 3 al límite. S.desm = minuto en que vuelve en sí (0 = despierto) */
@@ -1554,14 +1748,14 @@ function marcaCuerpo(o,mk,min){(o.mk=o.mk||{})[mk]=S.min+min}
 // el lugar más cercano a salvo del fuego; si no hay, el más lejano al que pueda llegar
 function lejosDelFuego(de,L){const A=alcanzables(de).map(([p,n])=>[p,n,distFuego(p[0],p[1],L)]);return(A.filter(x=>x[2]>=3).sort((a,b)=>a[1]-b[1])[0]||A.sort((a,b)=>b[2]-a[2]||a[1]-b[1])[0]||[null])[0]}
 // cuadro a cuadro: si el fuego está al lado, se aleja solo (salvo que lo esté apagando o se lo hayas pedido vos)
-function huirFuego(){if(!S.cond.length||S.dead||S.desm||R.receta||R.obra||R.def||R.hit||R.slides.length)return;const L=focos();if(!L.length||distFuego(R.x,R.y,L)>QUEMA)return;
+function huirFuego(){if(!S.cond.length||S.dead||S.desm||R.receta||R.obra&&!obraLarga()||R.def||R.hit||R.slides.length)return;const L=focos();if(!L.length||distFuego(R.x,R.y,L)>QUEMA)return;
  const a=R.act,now=performance.now();if(a&&(a.af||[]).some(x=>/apagar/.test(x.estado)))return;if(a&&a.src==='dir'&&S.salud>=40)return;
  const f=R.path[R.path.length-1];if(f&&distFuego(f[0],f[1],L)>QUEMA)return;if(now<(R.fuegoP||0))return;R.fuegoP=now+500;
  const p=lejosDelFuego(tile(),L);if(!p||distFuego(p[0],p[1],L)<=distFuego(R.x,R.y,L)+.2)return;
- if(R.bici)bajarBici();S.plan=[];R.path=bfs(tile(),p);R.run=true;R.emo='asustado';R.act={name:'accion_libre',desc:'alejarse del fuego',obj:null,left:8,pose:'normal',faced:1,huyeF:1};
+ if(R.bici)bajarBici();if(R.obra){R.obra=null;R.cola=[]}S.plan=[];R.path=bfs(tile(),p);R.run=true;R.emo='asustado';R.act={name:'accion_libre',desc:'alejarse del fuego',obj:null,left:8,pose:'normal',faced:1,huyeF:1};
  log('a','Se aleja del fuego.');bubble('¡Se quema!',false);renderTop()}
 function fuegoMinuto(){const L=focos();if(!L.length)return;
- if(distFuego(R.x,R.y,L)<=QUEMA&&!S.dead){const apaga=R.act&&(R.act.af||[]).some(x=>/apagar/.test(x.estado));marcaCuerpo(S,'quemadura',1440);R.hitShake=performance.now()+80;danar(apaga?2:8,'Se quemó en el incendio')}
+ if(distFuego(R.x,R.y,L)<=QUEMA&&!S.dead){const apaga=R.obra&&(R.obra.pasos[R.obra.i]||{}).g==='apaga'||R.act&&(R.act.af||[]).some(x=>/apagar/.test(x.estado));marcaCuerpo(S,'quemadura',1440);R.hitShake=performance.now()+80;danar(apaga?2:8,'Se quemó en el incendio')}
  for(const p of personasVivas()){if((p.mk||{}).muerto!=null)continue;const d=distFuego(p.x,p.y,L);if(d<=QUEMA){marcaCuerpo(p,'quemadura',1440);danarPersona(p,8,'quemada por el fuego')}
   if(d<=3&&!p.huir&&p.presente&&(p.mk||{}).muerto==null){p.huir=1;p.path=[];log('s',p.nombre+' escapa del fuego.')}}
  for(const a of vivosA()){const d=L.some(f=>f.id===a.sobre||f.id===a.oculto)?0:distFuego(a.x,a.y,L);
@@ -1575,7 +1769,6 @@ function danarPersona(p,n,causa){p.mk=p.mk||{};if(p.mk.muerto!=null)return;p.sal
 /* ---------- cuidarse solo, sin IA ---------- */
 const heladeraSirve=()=>{const h=OBJ.find(o=>o.id==='heladera');return usable(h)&&!!usoDe(h)};
 const lastimado=()=>{const m=S.mk||{};return S.sangra>0||m.herido!=null||m.sangre!=null||m.quemadura!=null};
-const quiereCurarse=t=>/\b(cur(o|a|ar|arse|arme)|vend(a|o|ar|arse|arme|aje)|desinfect\w*|botiquin|(lav|limpi)\w* (la|las|mi|mis) (herida|heridas|quemadura|sangre))\b/.test(da(t));
 function curarse(){if(!lastimado()||S.min<S.curado+60){log('a','Se revisa: no hay nada nuevo que curar.');return}S.curado=S.min;const m=S.mk||{};delete m.sangre;for(const k of ['herido','quemadura'])if(m[k])m[k]=Math.min(m[k],S.min+240);for(const w of S.her||[])if(w.k!=='golpe'){w.k='venda';w.m=S.min}S.sangra=0;curar(15);log('a','Se limpia y se venda.')}
 // qué le urge; null si puede esperar
 function urgencia(){const n=S.needs;
@@ -1584,7 +1777,7 @@ function urgencia(){const n=S.needs;
  if(n.energia<6)return{actividad:'dormir',objeto:'cama',duracion:420};
  return null}
 function instinto(){const a=R.act;if(S.dead||S.desm||R.receta||R.obra||R.def||R.think||R.hit||R.slides.length||(R.orden&&R.orden.length)||S.min<S.inst)return;
- if(a&&(a.name==='comer'||a.name==='cocinar'||a.cura||a.huyeF||(a.name==='dormir'&&S.needs.energia<25)))return;
+ if(a&&(a.name==='comer'||a.name==='cocinar'||a.huyeF||(a.name==='dormir'&&S.needs.energia<25)))return;
  // lo que le pediste vos se respeta, salvo que ya no dé más
  if(a&&a.src==='dir'&&S.etapa<2&&S.needs.hambre>3&&S.needs.energia>2)return;
  const u=urgencia();if(!u)return;S.inst=S.min+30;
@@ -1719,8 +1912,6 @@ function apply(r,src){
  if(desmayado()){S.heard.splice(0,R.sent||0);R.sent=0;return}
  let act=String(r.actividad||'pensar').toLowerCase().trim().replace(/\s+/g,'_');
  const libre=String(r.accion_libre||'').trim().slice(0,80);
- // limpiar lo que dejaron los animales
- {const t=da(libre+' '+(r.agarrar||'')+' '+(r.usar_objeto||''));if(/\b(limpi|lav|junt|levant|barr|trap)\w*/.test(t)&&/(caca|pis|mancha|suciedad|necesidad|enchastre|piso|mugre)/.test(t)){const L=S.items.filter(i=>i.forma==='mancha'&&i.where!=='inv');if(L.length){S.items=S.items.filter(i=>!L.includes(i));log('a','Limpia: '+L.map(i=>i.n).join(', '));renderItems();r=Object.assign({},r,{agarrar:'',usar_objeto:''})}}}
  // comida que está en otro lado: primero la va a buscar
  {const i=r.usar_objeto&&!r.agarrar&&findItem(r.usar_objeto,'room');if(i&&esComida(i))r=Object.assign({},r,{agarrar:i.n,usar_objeto:''})}
  if(!FX[act])act=libre?'accion_libre':'pensar';
@@ -1729,7 +1920,7 @@ function apply(r,src){
  if(src!=='dir'&&act==='accion_libre'&&!(r.accion&&r.accion.gesto)&&/\b(sac|ech|busc|mat|enc[eu]rr|atrap|espant|alej|vigil|cuid)\w*/.test(da(libre))){const x=ausenteEn(libre);if(x){log('s','Se acuerda: '+x.n+' ya no está ('+x.c+').');act='pensar'}}
  // descuartizar, sacar un cuerpo, pelear o partir algo, escritos en palabras
  // guardar, llevar, tapar, ponerse o sacarse algo: lo hace el motor de cosas
- let cosas=null;if(!(r.accion&&r.accion.gesto)&&act==='accion_libre'&&!R.arr){const C=entenderTodo(libre);if(C&&C.todo){cosas=C.L;r=Object.assign({},r,{accion:{gesto:'llevar',texto:C.L[0].texto},agarrar:'',soltar:'',usar_objeto:'',objeto:'',mover_mueble:null,afecta:[]})}}
+ let cosas=null;if(!(r.accion&&r.accion.gesto)&&act==='accion_libre'&&!R.arr){const C=entenderTodo(libre);if(C&&(C.todo||C.L.every(z=>z.tipo==='tarea'))){cosas=C.L;r=Object.assign({},r,{accion:{gesto:'llevar',texto:C.L[0].texto},agarrar:'',soltar:'',usar_objeto:'',objeto:'',mover_mueble:null,afecta:[]})}}
  if(!(r.accion&&r.accion.gesto)&&act==='accion_libre'){const L=ordenCuerpo(libre);if(L)r=Object.assign({},r,{accion:L,agarrar:'',usar_objeto:'',objeto:''})}
  else if(r.accion&&/^(romper|cortar|golpear)$/.test(gestoDe(r.accion.gesto))&&quierePartir(libre))r=Object.assign({},r,{accion:Object.assign({},r.accion,{gesto:'partir'})});
  // con un peligro al lado, la rutina se cambia por una reacción (lo que dice y piensa queda)
@@ -1769,7 +1960,7 @@ function apply(r,src){
  // sentarse o acostarse sin decir dónde: en el sillón o en la cama, salvo que pida el piso
  if(!o&&!r.agarrar&&!lleno(r.objeto)&&(pose==='sentarse'||pose==='acostarse')&&!/piso|suelo/.test(norm(libre))){const x=OBJ.find(x=>x.id===(pose==='sentarse'?'sillon':'cama'));if(usable(x)&&usoDe(x))o=x}
  // dónde lo hace: si hay algo peligroso cerca, el lugar se piensa de nuevo
- let sitio=null;if(pose!=='esconderse'&&!(r.accion&&r.accion.gesto)&&!r.agarrar&&!aBici&&!(r.mover_mueble&&r.mover_mueble.id)&&!quiereLimpiarSangre(libre)){const nombra=o&&act==='accion_libre'&&src!=='dir'&&nombraMueble(libre,o);
+ let sitio=null;if(pose!=='esconderse'&&!(r.accion&&r.accion.gesto)&&!r.agarrar&&!aBici&&!(r.mover_mueble&&r.mover_mueble.id)){const nombra=o&&act==='accion_libre'&&src!=='dir'&&nombraMueble(libre,o);
   sitio=nombra&&o&&riesgoEn(usoDe(o))>=MIEDO_R?{no:1}:sitioPara(act,o,src==='dir'&&lleno(r.objeto)&&!r.sug,src==='dir');
   if(sitio&&sitio.no){if(!necesita(act)&&src!=='dir'&&src!=='auto'){reaccionPeligro(peligro()||{n:2,a:amenazas(R)[0].o});S.heard.splice(0,R.sent||0);R.sent=0;save();if(S.heard.length)R.pending=true;return}sitio=null}
   if(sitio){if(sitio.o&&!sitio.parado&&sitio.o!==o)log('a','Mejor '+sitio.o.n.toLowerCase()+': más lejos del peligro.');o=sitio.o;if(sitio.parado&&['sentarse','acostarse'].includes(pose))pose='normal'}}
@@ -1804,9 +1995,8 @@ function apply(r,src){
   else if(fo){stopDanielSlides();const sl=startSlide(fo,(findTarget(near)||{f:{}}).f.id,'daniel');
    if(sl){R.path=[];R.act={name:'accion_libre',desc:'empujar '+fo.n.toLowerCase()+(sl.t?' hacia '+sl.t.n.toLowerCase():''),obj:null,left:Math.max(dur,5),pose:'empujar',slide:sl,faced:1};R.run=false}
    else{log('s','No hay forma de mover '+fo.n+': no entra o está trabado');R.act.desc='intentar mover '+fo.n.toLowerCase()+', pero está trabado';R.act.name='accion_libre'}}}
- if(R.act){R.act.src=src||'';if(src==='dir'&&act==='accion_libre'&&!tapado&&!cosas&&pideCambio(R.act.desc))R.act.huella=huella();if(!tapado&&act==='accion_libre'&&quiereCurarse(R.act.desc))R.act.cura=1;
-  if(!tapado&&act==='accion_libre'&&quiereLimpiarSangre(R.act.desc)&&haySucio()){R.act.limpia=1;R.act.cura=0;R.act.obj=null}}
- if(r.accion&&r.accion.gesto){const z=nuevaAccion(r.accion);if(cosas){if(z)R.cola=[...(R.cola||[]),...cosas.slice(1).map(c=>({gesto:'llevar',texto:c.texto}))];else if(R.act)R.act.left=Math.min(R.act.left,3)}}
+ if(R.act){R.act.src=src||'';if(src==='dir'&&act==='accion_libre'&&!tapado&&!cosas&&pideCambio(R.act.desc))R.act.huella=huella()}
+ if(r.accion&&r.accion.gesto){const z=nuevaAccion(r.accion);if(cosas){if(z)R.cola=[...(R.cola||[]),...cosas.slice(1).map(c=>({gesto:'llevar',texto:c.texto}))];else if(!R.obra&&!R.receta&&!R.arr&&R.act){R.path=[];R.act=null}}else if(R.act)R.act.left=Math.min(R.act.left,3)}
  log('a',`${actName(R.act)}${o&&!gl?' · '+o.n:''}${pose!=='normal'?' · '+pose:''} · ${dur} min${src==='plan'?' (siguiendo su plan)':src==='auto'?' (automático, sin IA)':''}`);
  S.heard.splice(0,R.sent||0);R.sent=0;save();renderTop();if(S.heard.length)R.pending=true}
 
@@ -2562,7 +2752,7 @@ function tomarDistancia(){if(R.receta||R.obra||R.def||R.path.length||R.lucha||R.
 // cada minuto: si aparece un peligro grande, larga lo que hacía; y no convive con un muerto como si nada
 function peligroMinuto(){const p=peligro(),a=R.act;if(p&&a&&a.vigila)tomarDistancia();
  if(p&&p.n>1&&a&&(ficha(claseAct(a.name)).calma||a.obj&&!a.hide&&!a.arr&&riesgoEn(tile())>=MIEDO_R)&&!R.receta&&!R.def&&a.src!=='dir'&&a.src!=='auto'&&!(necesita(a.name,1)&&p.a.hace!=='atacar')){R.act=null;R.path=R.path.slice(0,1);S.plan=[];R.pending=true;return}
- if(p||R.receta||R.obra||R.def||R.hit||R.think||R.arr||S.desm||S.heard.length||S.cond.length||(R.orden&&R.orden.length)||a&&(a.src==='dir'||a.name==='dormir'||a.cura||a.limpia||a.slide))return;
+ if(p||R.receta||R.obra||R.def||R.hit||R.think||R.arr||S.desm||S.heard.length||S.cond.length||(R.orden&&R.orden.length)||a&&(a.src==='dir'||a.name==='dormir'||a.limpia||a.slide))return;
  const m=(S.animales||[]).find(x=>x.muerto&&x.cm[0]>=20&&x.sacarA&&S.min>=x.sacarA);if(!m)return;m.sacarA=S.min+90;if(R.bici)bajarBici();R.act=null;R.path=[];
  const t=querido(m)?'Perdoname, '+m.nombre+'… no te puedo dejar ahí.':m.cm[0]>160&&!m.destro?'Entero no sale por esa puerta. Tengo que cortarlo.':'No puedo seguir viviendo con eso ahí tirado.';log('p',t);bubble(t,true);nuevaAccion({gesto:'sacar',blanco:m.nombre})}
 // recién mató al que lo atacaba: a veces se descarga con el cuerpo
@@ -2785,18 +2975,22 @@ function sangreTexto(){const n=S.sangre.length,t=S.trozos.length;if(n<4&&!t)retu
  return(n>=4?(n>90?'Hay sangre por todos lados':n>30?'Hay mucha sangre en el piso':'Hay manchas de sangre en el piso')+(p?', en las paredes y los muebles':'')+(f?'':', ya seca'):'')+(t?(n>=4?'; ':'')+'hay '+(t>6?'muchos restos':'restos')+' de cuerpo tirados':'')+' (se puede limpiar).'}
 
 /* ---------- limpiar: va mancha por mancha ---------- */
-const quiereLimpiarSangre=t=>/\b(limpi|lav|junt|levant|barr|trap|frot|fregar|frieg)\w*/.test(da(t))&&/\b(sangre|restos?|pedazos?|tripas|visceras|organos|piso|suciedad|enchastre|desastre|todo|cuarto|pared(es)?)\b/.test(da(t))&&!(quiereCurarse(t)&&!/\b(piso|suelo|pared(es)?|cuarto|muebles?|restos?|todo)\b/.test(da(t))&&lastimado());
-function borrarCerca(x,y,r){const n=S.sangre.length;S.sangre=S.sangre.filter(e=>Math.hypot(e.x-x,((e.k==='w'?PARED+20:e.y)-y)*1.3)>r);S.trozos=S.trozos.filter(e=>Math.hypot(e.x-x,(e.y-y)*1.3)>r);
- for(const o of OBJ){const f=S.fst[o.id];if(f&&f.sg){const c=cajaDe(o);if(Math.max(c.X-x,0,x-c.X-c.W)<r&&Math.max(c.b-30-y,0,y-c.b)<r)delete f.sg}}sgSucio=true;return n-S.sangre.length}
-const haySucio=()=>S.sangre.length>0||S.trozos.length>0||OBJ.some(o=>((S.fst[o.id]||{}).sg||[]).length);
-function limpiaTick(dt){const a=R.act;if(!a||!a.limpia||R.path.length||S.dead)return;const x=R.x*T+30,y=R.y*T+OY+46;
- if(a.frota>0){a.frota-=dt;if(a.frota<=0){borrarCerca(x,y,74);a.frota=0;save()}return}
- if(!haySucio()){a.limpia=0;a.left=Math.min(a.left,2);log('a','Dejó todo limpio.');return}
- const L=[...S.sangre.map(e=>[e.x,e.k==='w'?PARED+20:e.y]),...S.trozos.map(e=>[e.x,e.y]),...OBJ.filter(o=>((S.fst[o.id]||{}).sg||[]).length).map(o=>{const c=cajaDe(o);return[c.X+c.W/2,c.b+12]})].sort((p,q)=>Math.hypot(p[0]-x,p[1]-y)-Math.hypot(q[0]-x,q[1]-y));
- if(Math.hypot(L[0][0]-x,(L[0][1]-y)*1.3)<66){a.frota=1.7;a.left=Math.max(a.left,3);return}
+// R.act.limpia dice qué limpia: todo · sangre (y restos) · pared · caca
+const deSangre=m=>m!=='caca',deCaca=m=>m!=='sangre'&&m!=='pared',caca=()=>S.items.filter(i=>i.forma==='mancha'&&i.where!=='inv'),enPx=i=>{const p=itemLoc(i)||tile();return[p[0]*T+30,p[1]*T+OY+46]};
+function borrarCerca(x,y,r,m='todo'){if(deCaca(m)){const L=caca().filter(i=>{const p=enPx(i);return Math.hypot(p[0]-x,(p[1]-y)*1.3)<=r});if(L.length){S.items=S.items.filter(i=>!L.includes(i));log('a','Limpia: '+L.map(i=>i.n).join(', '));renderItems()}}if(!deSangre(m))return;
+ const pared=m==='pared';S.sangre=S.sangre.filter(e=>pared&&e.k!=='w'||Math.hypot(e.x-x,((e.k==='w'?PARED+20:e.y)-y)*1.3)>r);if(!pared)S.trozos=S.trozos.filter(e=>Math.hypot(e.x-x,(e.y-y)*1.3)>r);
+ for(const o of OBJ){const f=S.fst[o.id];if(f&&f.sg&&!pared){const c=cajaDe(o);if(Math.max(c.X-x,0,x-c.X-c.W)<r&&Math.max(c.b-30-y,0,y-c.b)<r)delete f.sg}}sgSucio=true}
+// todo lo que hay para limpiar, como puntos en el piso
+const sucios=(m,desde=1e12)=>[...(deSangre(m)?S.sangre.filter(e=>(m!=='pared'||e.k==='w')&&e.m<=desde).map(e=>[e.x,e.k==='w'?PARED+20:e.y]):[]),...(m==='pared'||!deSangre(m)?[]:[...S.trozos.map(e=>[e.x,e.y]),...OBJ.filter(o=>((S.fst[o.id]||{}).sg||[]).length).map(o=>{const c=cajaDe(o);return[c.X+c.W/2,c.b+12]})]),...(deCaca(m)?caca().map(enPx):[])];
+function limpiaTick(dt){const a=R.act;if(!a||!a.limpia||R.path.length||S.dead)return;const m0=a.limpia,x=R.x*T+30,y=R.y*T+OY+46;
+ if(a.frota>0){a.frota-=dt;if(a.frota<=0){borrarCerca(x,y,74,m0);a.frota=0;save()}return}
+ // si está sangrando, lo que gotea mientras limpia no cuenta: si no, no terminaría nunca
+ if(a.lim0==null)a.lim0=S.min;const L=sucios(m0,sangrando(S)?a.lim0:1e12).sort((p,q)=>Math.hypot(p[0]-x,p[1]-y)-Math.hypot(q[0]-x,q[1]-y));
+ if(!L.length){a.limpia=0;log('a',sangrando(S)&&deSangre(m0)&&S.sangre.length?'Limpia lo que había, pero sigue goteando sangre.':m0==='todo'?'Dejó todo limpio.':m0==='sangre'?'Ya no queda sangre.':m0==='pared'?'Dejó la pared limpia.':'Ya no queda nada de eso.');return}
+ if(Math.hypot(L[0][0]-x,(L[0][1]-y)*1.3)<66){a.frota=1.7;return}
  const A=alcanzables(tile());let m=null,d=1e9;for(const [p] of A){const e=Math.hypot(p[0]*T+30-L[0][0],p[1]*T+OY+46-L[0][1]);if(e<d){d=e;m=p}}
- if(!m||(m[0]===tile()[0]&&m[1]===tile()[1])||d>140){borrarCerca(...L[0],40);for(const o of OBJ){const f=S.fst[o.id];if(f&&f.sg){const c=cajaDe(o);if(Math.abs(c.X+c.W/2-L[0][0])<2)delete f.sg}}a.frota=.8;return}
- R.path=bfs(tile(),m);a.left=Math.max(a.left,3)}
+ if(!m||(m[0]===tile()[0]&&m[1]===tile()[1])||d>140){borrarCerca(...L[0],40,m0);for(const o of OBJ){const f=S.fst[o.id];if(f&&f.sg){const c=cajaDe(o);if(Math.abs(c.X+c.W/2-L[0][0])<2)delete f.sg}}a.frota=.8;return}
+ R.path=bfs(tile(),m)}
 
 // DIRECTOR — Interpreta lo que escribe el creador y lo aplica
 /* ---------- director ---------- */
@@ -3792,8 +3986,8 @@ function drawGuy(t,l){
  const here=!R.path.length,a=R.act,mk=S.mk||{},L=lookAhora(),rc=R.receta;let {x:c,y:b}=l,
   pose=rc&&rc.fase==='golpes'?rc.g.pose:R.hit?'golpear':a&&a.slide?'empujar':here&&a?a.pose||'normal':'normal';
  // cuánto hace que empezó lo que está haciendo (en su lugar)
- if(!a||!here)R.an=null;else if(!R.an||R.an.a!==a)R.an={a,t0:reloj(),n:Math.max(1,a.left)};
- const at=R.an?reloj()-R.an.t0:0,falta=a?a.left-R.acc:99,cuerpo={her:S.her,falta:S.falta,salp:S.salp};
+ if(!a||!here)R.an=null;else if(!R.an||R.an.a!==a)R.an={a,t0:reloj(),n:Math.max(1,quedaAct(a))};
+ const at=R.an?reloj()-R.an.t0:0,falta=a?quedaAct(a):99,cuerpo={her:S.her,falta:S.falta,salp:S.salp};
  const marcas=(...r)=>{const m={};for(const k in mk)if(!((k==='herido'||k==='sangre')&&(S.her||[]).length))m[k]=mk[k];if(Object.keys(m).length)drawMarks(m,...r,7)};
  if(S.dead){[c,b]=centroAcostado(R.x,R.y);acostada(L,c,b,true,Object.assign({v:S.dead.causa.length},cuerpo));marcas(c-80,b-38,160,34);toque('Daniel','170 cm de alto',[c-85,b-42,170,46]);return}
  if(l.modo==='cama'){
@@ -3990,7 +4184,7 @@ const ANIM={
    despues:(c,s)=>{if(esp){const n=Math.min(6,Math.floor((t-1500)/400));for(let j=0;j<n;j++)O(j%2?'#fff':'#e2f3fa',c-13+j*4+Math.round(onda(t+j*300,700,1)),s-8+(j%3)*2,8,7)}if(t>7600)for(let j=0;j<6;j++)P('#9fdcf5',c-12+j*5,s+((Math.floor(t/35)+j*7)%26),2,4)}}},
  ir_al_bano(k,a){const T=8000,t=k.t%T;if(k.q<1.1)return{d:[14,44],i:[10,46],pd:UTIL.papel,cab:[1,1]};const f=entre(t,4200,5400);
   return f?{d:[13,42],i:[9,43],cab:[Math.floor(t/70)%2,3],tor:3,ojos:'cerrados',boca:'grita'}:{d:[17,34],i:[13,40],pd:UTIL.celu,cab:[1,2],tor:2,mano:1}},
- lavarse(k,a){if(a.cura||quiereCurarse(a.desc))return ANIM.curarse(k,a);const T=11000,t=k.t%T,dx=k.lado?20:0,pil=k.lado?[21,35]:[8,k.fr?44:-2];
+ lavarse(k,a){const T=11000,t=k.t%T,dx=k.lado?20:0,pil=k.lado?[21,35]:[8,k.fr?44:-2];
   const agua=(c,s,m)=>{const x=Math.round(c+(pil[0]+3)*m),y=Math.round(s+pil[1]-6);for(let j=0;j<4;j++)P('#7fd4fa',x+(j%2),y+((Math.floor(t/35)+j*3)%12),2,3)};
   if(t<3200){const f=onda(t,360,3);return{dx,d:[pil[0]+f,pil[1]],i:[pil[0]-f-1,pil[1]+3],tor:k.lado?5:0,cab:[2,2],despues:agua}}
   if(t<5600){const u=clave(t-3200,[[0,0],[500,1],[1200,1],[1700,0],[2400,1]],false),b=[boca_(k)[0]-1,boca_(k)[1]-5];return{dx,d:[pil[0]+(b[0]-pil[0])*u,pil[1]+(b[1]-pil[1])*u],i:[pil[0]-3+(b[0]-pil[0])*u,pil[1]+(b[1]-pil[1])*u],tor:k.lado?7:0,cab:[3,3-u*2],ojos:'cerrados',despues:(c,s,m)=>{if(u<.6)agua(c,s,m);else for(let j=0;j<5;j++)P('#9fdcf5',Math.round(c+(10+(k.lado?7:-8)+j*2)*m),s+14+((Math.floor(t/40)+j*5)%18),2,3)}}}
@@ -4045,7 +4239,7 @@ const LIBRE=[[/guitarra|ukelele|charango/,'guitarra'],[/piano|teclado|organo/,'p
  [/arregl|repar|martill|atornill|armar|desarmar|clav(a|ar)|golpear|pegar/,'arreglar'],[/lavarse|cepill|afeit|dientes/,'lavarse'],[/pein|maquill|espejo|crema|\bcara\b/,'tocarse_cara'],[/busc|revis|hurg|orden|acomod|junt|guard|dobl|tender|recog/,'buscar'],[/mir|observ|contempl|espiar|ver /,'mirar_algo'],[/pens|dud|esper|decid|planear/,'pensar']];
 function animLibre(k,a){const t=da(a.desc||'');for(const [re,n] of LIBRE)if(re.test(t))return ANIM[n](k,a);return a.item||a.look||(a.obj&&a.obj.acts)?ANIM.manipular(k,a):quieto_(k)}
 // gesto de lo que está haciendo ahora. null = postura común
-function gestoDeAct(a,k){if(a.limpia)return a.frota>0?ANIM.limpiar(k,a):quieto_(k);if(a.obj&&a.obj.id==='heladera'&&a.name==='comer')return ANIM.comer(k,a);
+function gestoDeAct(a,k){if(a.limpia)return a.frota>0?(a.barre&&!S.sangre.length?ANIM.barrer:ANIM.limpiar)(k,a):quieto_(k);if(a.obj&&a.obj.id==='heladera'&&a.name==='comer')return ANIM.comer(k,a);
  if(a.it&&a.it.forma==='piano'&&k.sit)return ANIM.piano(k);return a.name==='accion_libre'?animLibre(k,a):ANIM[a.name]?ANIM[a.name](k,a):quieto_(k)}
 
 /* ---------- gestos físicos y golpes ---------- */
